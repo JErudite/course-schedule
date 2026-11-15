@@ -240,6 +240,26 @@ body.f-layout .app-shell > .topbar { display: none; }
   letter-spacing: 0.06em;
   white-space: pre;
 }
+.f-top-end { justify-self: end; display: flex; align-items: center; gap: 22px; min-width: 0; }
+.f-account { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.f-account:empty { display: none; }
+.f-account-who { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.f-account .sidebar-avatar { background: var(--d-paper); border: 1px solid var(--d-hair); color: var(--d-ink); }
+.f-account .sidebar-who { line-height: 1.25; }
+.f-account .sidebar-who strong { color: var(--d-ink); }
+.f-account .sidebar-sync { color: var(--d-muted); }
+.f-account .sidebar-link {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--d-hair);
+  border-radius: 999px;
+  background: var(--d-paper);
+  color: var(--d-ink);
+  font: 600 12px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.08em;
+}
+.f-account .sidebar-link:hover { background: #fff; border-color: rgba(70, 40, 25, 0.3); color: var(--d-ink); }
+@media (max-width: 1180px) { .f-account .sidebar-who { display: none; } } /* keep clear of the centred week range */
 .f-menu-button {
   justify-self: end;
   display: inline-flex;
@@ -3907,6 +3927,19 @@ body.f-layout.has-student-tabbar #appShell :is(.pet-feed-button, .coin-shop-purc
   }
   body.f-layout .f-menu-lines,
   body.f-layout .f-menu-lines::before { width: 22px; }
+  /* Phone: only the 管理后台 button stays in the bar (the week picker owns the left side). */
+  body.f-layout .f-top-end { gap: 6px; }
+  body.f-layout .f-account-who { display: none; }
+  body.f-layout .f-account .sidebar-link { height: 36px; padding: 0 12px; font-size: 0; letter-spacing: 0; }
+  body.f-layout .f-account .sidebar-link::after { content: "后台"; font-size: 12px; letter-spacing: 0.08em; }
+  body.f-layout.f-drawer-open .f-account { display: none; }
+  /* Narrow phones (360-ish): the menu shows just its lines (they turn into an ✕ when open) to make room. */
+  @media (max-width: 373px) {
+    body.f-layout .f-menu-button > span:last-child { display: none; }
+    body.f-layout .f-menu-button { padding: 0 8px; }
+  }
+  /* Tiny phones: no room beside the week picker; 管理后台 is still in the 菜单 drawer. */
+  @media (max-width: 339px) { body.f-layout .f-account { display: none; } }
   /* Drawer open: the bar stays on top, so the same button closes it. */
   body.f-layout.f-drawer-open .f-top { z-index: 55; background: var(--d-paper); }
   body.f-layout.f-drawer-open .f-menu-button > span:last-child { font-size: 0; letter-spacing: 0; }

@@ -1,6 +1,6 @@
 // Theme layout "府邸": restructures the page around the app's own elements (no data logic).
 // - 去掉常驻侧栏：月历、今天、续课提醒、账号收进右上角"菜单"抽屉。
-// - 顶部一条细横栏：本周范围 · 菜单。
+// - 顶部一条细横栏：本周范围 · 账号/管理后台 · 菜单。
 // - 首屏左文右画，"下一节课"卡片压在画的边上；"今天的课"排成一行可点的票根。
 // - 所有操作按钮收进屏幕底部的浮动工具条（周/月/年 · 翻周 · 选周 · 新建课程）。
 (() => {
@@ -37,9 +37,12 @@
     top.innerHTML = `
       <span aria-hidden="true"></span>
       <p class="f-range"></p>
-      <button class="f-menu-button" type="button" aria-expanded="false" aria-controls="appSidebar">
-        <span class="f-menu-lines" aria-hidden="true"></span><span>菜单</span>
-      </button>`;
+      <div class="f-top-end">
+        <div class="f-account"></div>
+        <button class="f-menu-button" type="button" aria-expanded="false" aria-controls="appSidebar">
+          <span class="f-menu-lines" aria-hidden="true"></span><span>菜单</span>
+        </button>
+      </div>`;
     shell.prepend(top);
 
     // Drawer = the existing sidebar, plus the font size / holiday tools
@@ -54,6 +57,32 @@
     // The sidebar rebuilds its children on every render, so the tools live beside it (fixed over the
     // drawer's lower part) rather than inside it; app.js needs #holidayDataNote to stay in the page.
     shell.append(toolsHome);
+    // Account (avatar · name · sync · 管理后台) sits left of 菜单 so it's one click away (user, 11-15).
+    // The sidebar is rebuilt on every render, so this is a copy that clicks the drawer's own button;
+    // the drawer keeps everything, and 退出登录 stays there only so it can't be hit by accident.
+    const account = top.querySelector(".f-account");
+    const liveSync = () => {
+      const small = account.querySelector(".sidebar-sync");
+      const state = $("#syncState");
+      if (!small || !state) return;
+      small.className = `sidebar-sync ${state.className.match(/is-\w+/)?.[0] || ""}`;
+      small.textContent = $("#syncStateText")?.textContent || "";
+    };
+    const syncAccount = () => {
+      const foot = drawer.querySelector(".sidebar-footer");
+      if (!foot) { account.replaceChildren(); return; }
+      const who = document.createElement("div");
+      who.className = "f-account-who";
+      who.append(...[...foot.querySelectorAll(".sidebar-avatar, .sidebar-who")].map((n) => n.cloneNode(true)));
+      const admin = foot.querySelector(".sidebar-link");
+      const shortcut = admin?.cloneNode(true);
+      shortcut?.addEventListener("click", () => admin.click());
+      account.replaceChildren(who, ...(shortcut ? [shortcut] : []));
+      liveSync();
+    };
+    new MutationObserver(syncAccount).observe(drawer, { childList: true });
+    if ($("#syncState")) new MutationObserver(liveSync).observe($("#syncState"), { attributes: true, childList: true, subtree: true, characterData: true });
+    syncAccount();
     const setOpen = (open) => {
       document.body.classList.toggle("f-drawer-open", open);
       top.querySelector(".f-menu-button").setAttribute("aria-expanded", String(open));
