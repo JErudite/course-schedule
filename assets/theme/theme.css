@@ -4680,3 +4680,53 @@ body.f-layout .is-month-view .month-course-list.has-more-below {
 }
 /* 保存中不再变灰：拖到哪就直接显示在哪，后台保存（11-12 提速）；保存失败会自动退回并提示 */
 body.f-layout .course-card.is-saving { opacity: 1; cursor: progress; }
+
+/* ===== 11-15 电脑端侧栏常驻最左边（用户：不要折叠抽屉，直接平铺）===== */
+/* ≥1100px 且已登录：原抽屉变成固定在左边的侧栏，"菜单"按钮和遮罩不再出现；手机/平板仍是抽屉。 */
+@media (min-width: 1100px) {
+  body.f-layout .app-shell.has-sidebar {
+    --f-side-w: 280px;
+    padding-left: calc(var(--f-side-w) + clamp(16px, 3vw, 48px));
+  }
+  body.f-layout .app-shell.has-sidebar > .app-sidebar,
+  body.f-layout.f-drawer-open .app-shell.has-sidebar > .app-sidebar {
+    left: 0;
+    right: auto;
+    width: var(--f-side-w);
+    padding: 22px 20px 16px;
+    border-left: 0;
+    border-right: 1px solid var(--d-hair);
+    background: var(--d-paper);
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+  /* Font size + holiday legend sit above the account row; keep the lists clear of them. */
+  body.f-layout .app-shell.has-sidebar > .app-sidebar::after {
+    content: "";
+    order: 98;
+    flex: 0 0 96px;
+    margin-top: auto;
+  }
+  body.f-layout .app-shell.has-sidebar > .app-sidebar > .sidebar-footer { order: 99; margin-top: 0; }
+  body.f-layout .app-shell.has-sidebar > .f-drawer-tools {
+    left: 0;
+    right: auto;
+    bottom: 76px;
+    width: var(--f-side-w);
+    padding: 14px 20px;
+    background: var(--d-paper);
+    transform: none;
+    transition: none;
+  }
+  body.f-layout .app-shell.has-sidebar > .f-scrim { display: none; }
+  /* The page is narrower now: size the hero by the content width so the title and the
+     "下一节课" card don't collide (card sits mostly over the painting). */
+  body.f-layout .app-shell.has-sidebar .f-hero { grid-template-columns: minmax(0, 1fr) minmax(260px, 36%); }
+  body.f-layout .app-shell.has-sidebar .f-hero #scheduleTitle { font-size: clamp(36px, calc((100vw - var(--f-side-w)) * 0.045), 70px); }
+  body.f-layout .app-shell.has-sidebar .f-card { right: 24px; width: min(360px, calc(36% + 50px)); grid-template-columns: 112px minmax(0, 1fr); }
+  body.f-layout .app-shell.has-sidebar .f-menu-button { display: none; }
+  body.f-layout .app-shell.has-sidebar .f-account-who { display: none; } /* name/sync already at the sidebar's foot */
+  body.f-layout .app-shell.has-sidebar ~ .f-dock,
+  body.f-layout .app-shell.has-sidebar > .f-dock { left: calc(50% + var(--f-side-w) / 2); }
+}
