@@ -1,0 +1,22 @@
+# Supabase free projects pause after 7 days without traffic (happened 2026-11-23). Two requests a day
+# through the public API keep it awake. The key is the publishable one already shipped in app.js.
+name: Keep Supabase awake
+on:
+  schedule:
+    - cron: "17 3,15 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: https://dpjyjzszqmgakwtdhmwq.supabase.co
+      KEY: sb_publishable_PyH98bSXQ2rSCzIfmLNN5w_4rTJ6P-x
+    steps:
+      - name: Ping database API
+        run: |
+          for path in "rest/v1/" "rest/v1/courses?select=id&limit=1" "auth/v1/health"; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$BASE/$path" -H "apikey: $KEY")
+            echo "$path -> $code"
+          done
