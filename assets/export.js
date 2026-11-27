@@ -41,17 +41,35 @@ window.CourseExport = (() => {
     for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
     return name;
   }
-  function sheetXml(rows) {
-    const body = rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => {
-      const ref = `${column(c)}${r + 1}`, style = r === 0 ? ' s="1"' : "";
+  // Cell styles (index into cellXfs below). A cell may be a plain value or { v, s } to pick a style.
+  const STYLE = { plain: 0, header: 1, present: 2, makeup: 3, leave: 4, center: 5, title: 6, muted: 7, weekend: 8, note: 9 };
+  const cellValue = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
+  // sheet: { name, rows, widths?, freeze? (rows to keep on top, default 1), headerRow? (default 0, -1 = none) }
+  function sheetXml(sheet) {
+    const { rows } = sheet;
+    const headerRow = sheet.headerRow ?? 0;
+    const freeze = sheet.freeze ?? 1;
+    const body = rows.map((row, r) => `<row r="${r + 1}">${row.map((cell, c) => {
+      const value = cellValue(cell);
+      if (value === "" || value === null || value === undefined) {
+        const s = cell && typeof cell === "object" && cell.s ? ` s="${cell.s}"` : "";
+        return s ? `<c r="${column(c)}${r + 1}"${s}/>` : "";
+      }
+      const ref = `${column(c)}${r + 1}`;
+      const styleIndex = cell && typeof cell === "object" && cell.s !== undefined ? cell.s : r === headerRow ? STYLE.header : 0;
+      const style = styleIndex ? ` s="${styleIndex}"` : "";
       if (typeof value === "number" && Number.isFinite(value)) return `<c r="${ref}"${style}><v>${value}</v></c>`;
-      return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(value ?? "")}</t></is></c>`;
+      return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
     }).join("")}</row>`).join("");
-    const widths = (rows[0] || []).map((_, c) => {
-      const longest = Math.max(...rows.slice(0, 200).map((row) => String(row[c] ?? "").length));
-      return `<col min="${c + 1}" max="${c + 1}" width="${Math.min(Math.max(longest * 1.8 + 2, 8), 60)}" customWidth="1"/>`;
+    const columns = Math.max(0, ...rows.map((row) => row.length));
+    const widths = Array.from({ length: columns }, (_, c) => {
+      const given = sheet.widths?.[c];
+      const longest = Math.max(...rows.slice(0, 200).map((row) => String(cellValue(row[c]) ?? "").length));
+      const width = given ?? Math.min(Math.max(longest * 1.8 + 2, 8), 60);
+      return `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`;
     }).join("");
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${widths ? `<cols>${widths}</cols>` : ""}<sheetData>${body}</sheetData></worksheet>`;
+    const pane = freeze > 0 ? `<pane ySplit="${freeze}" topLeftCell="A${freeze + 1}" activePane="bottomLeft" state="frozen"/>` : "";
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>${widths ? `<cols>${widths}</cols>` : ""}<sheetData>${body}</sheetData></worksheet>`;
   }
   function workbook(sheets) {
     const files = [
@@ -59,8 +77,8 @@ window.CourseExport = (() => {
       ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
       ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets.map((sheet, i) => `<sheet name="${xml(sheet.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
       ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-      ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`],
-      ...sheets.map((sheet, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet.rows)]),
+      ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF8A7F72"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFC0261D"/><name val="Calibri"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFCDEBD3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFCFE2F7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFAD9C2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1EBE2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F4EF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFDDD5C9"/></left><right style="thin"><color rgb="FFDDD5C9"/></right><top style="thin"><color rgb="FFDDD5C9"/></top><bottom style="thin"><color rgb="FFDDD5C9"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="10"><xf/><xf fontId="1" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="3" applyFont="1"/><xf fontId="4" applyFont="1"/><xf fontId="4" fillId="6" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="5" applyFont="1"/></cellXfs></styleSheet>`],
+      ...sheets.map((sheet, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)]),
     ];
     return zip(files.map(([name, text]) => ({ name, data: encoder.encode(text) })));
   }
@@ -74,5 +92,5 @@ window.CourseExport = (() => {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
   }
-  return { download, workbook };
+  return { download, workbook, STYLE };
 })();

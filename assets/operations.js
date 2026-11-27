@@ -181,7 +181,16 @@ window.CourseOperations = (() => {
     await load();
   }
   async function renderStudentAttendance(body,id){
-    const count=hint("正在读取打卡记录…"), records=list("该学生暂无打卡记录");body.append(count,records);
+    const count=hint("正在读取打卡记录…"), records=list("该学生暂无打卡记录");
+    // Export (11-27): Excel workbook or a printable page saved as PDF; both use every record, not just the loaded page.
+    const allRecords=async()=>{const all=[];for(;;){const page=await rpc("get_student_attendance_records",{p_student_id:id,p_offset:all.length});all.push(...page);if(!page.length||all.length>=(Number(page[0]?.total_count)||0))break;}return all;};
+    const who=()=>students.find(s=>s.id===id)||{username:name(id)};
+    // The starting count filled in when the ledger began (its first entry is that snapshot).
+    const initialCount=async()=>{const rows=await query(supabaseClient.from("lesson_ledger").select("new_current,reason,created_at").eq("student_id",id).order("id",{ascending:true}).limit(1));const r=rows?.[0];return r&&String(r.reason||"").includes("快照")?{count:Number(r.new_current)||0,date:String(r.created_at).slice(0,10)}:null;};
+    const exportBar=el("div","","student-attendance-export");
+    exportBar.append(button("导出 Excel",async()=>{const all=await allRecords();if(!all.length){showStatus("该学生暂无打卡记录，无需导出");return;}window.AttendanceExport.excel(who(),all,await initialCount());showStatus(`已导出 ${all.length} 条打卡记录`);}),
+      button("导出 PDF",async()=>{const all=await allRecords();if(!all.length){showStatus("该学生暂无打卡记录，无需导出");return;}window.AttendanceExport.pdf(who(),all,await initialCount());}));
+    body.append(exportBar,count,records);
     let offset=0, lastYear="";
     const more=button("加载更早的打卡记录",load);body.append(more);
     async function load(){
