@@ -140,6 +140,8 @@ window.AttendanceExport = (() => {
   #attendancePrintSheet .ap-stat b { display: block; font-size: 16px; }
   #attendancePrintSheet .ap-stat small { color: #7b6f63; }
   #attendancePrintSheet .ap-legend { display: flex; gap: 14px; margin: 0 0 8px; color: #5b5047; }
+  #attendancePrintSheet .is-renew { background: #f3e3b5; }
+  #attendancePrintSheet table.ap-renew { margin-bottom: 12px; }
   #attendancePrintSheet .ap-sum { margin: -4px 0 8px; color: #5b5047; }
   #attendancePrintSheet .ap-note { color: #c0261d; font-weight: 700; }
   #attendancePrintSheet .ap-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
@@ -163,8 +165,32 @@ window.AttendanceExport = (() => {
   #attendancePrintSheet h3 { margin: 6px 0; font-size: 13px; }
 }`;
 
-  function pdf(student, records, initial = null) {
+  // renewals: lesson-ledger rows that changed 应上次数 (续课 or a manual change), oldest first:
+  //   { date, oldRequired, newRequired, reason }
+  // range: { from, to, label } chosen in the export dialog (records/renewals arrive already filtered).
+  function pdf(student, records, initial = null, renewals = [], range = null) {
     const data = prepare(student, records, initial);
+    const changes = renewals.map((r) => {
+      const reason = String(r.reason || "");
+      const isRenewal = reason.startsWith("续课");
+      const bought = isRenewal ? Number((reason.match(/^续课\s*[+＋]?\s*(\d+)/) || [])[1]) : NaN;
+      const delta = Number.isFinite(bought) ? bought : r.newRequired - r.oldRequired;
+      const note = isRenewal ? reason.replace(/^续课\s*[+＋]?\s*\d+\s*次\s*/, "").replace(/^[：:]\s*/, "").replace(/^（/, "").replace(/）[：:]?\s*/, "；").replace(/；$/, "") : "";
+      return { ...r, delta, isRenewal, note };
+    });
+    const renewedTotal = changes.filter((c) => c.isRenewal).reduce((sum, c) => sum + c.delta, 0);
+    const manualCount = changes.filter((c) => !c.isRenewal).length;
+    const move = (a, b) => (a === b ? `${a} 次（未变）` : `${a} → ${b} 次`);
+    const changeRows = changes.map((c) => `<tr><td>${esc(c.date)}</td>
+      <td class="ap-st ${c.isRenewal ? "is-renew" : ""}">${c.isRenewal ? "续费" : "调整"}</td>
+      <td><b>${c.isRenewal ? `+${c.delta} 次` : "—"}</b></td>
+      <td>${move(c.oldCurrent ?? 0, c.newCurrent ?? 0)}</td>
+      <td>${move(c.oldRequired, c.newRequired)}</td>
+      <td>${esc(c.isRenewal ? c.note : "手动修改已上/应上次数")}</td></tr>`).join("");
+    const renewSection = changes.length ? `
+      <h3>续费与调整记录（续费 ${changes.filter((c) => c.isRenewal).length} 次，共 +${renewedTotal} 次${manualCount ? `；手动调整 ${manualCount} 次` : ""}）</h3>
+      <table class="ap-renew"><thead><tr><th>日期</th><th>类型</th><th>续费</th><th>已上</th><th>应上</th><th>备注</th></tr></thead><tbody>${changeRows}</tbody></table>` : `
+      <h3>续费与调整记录</h3><p class="ap-sum">这段时间没有续费或手动调整。</p>`;
     if (!document.querySelector("#attendancePrintStyle")) {
       const style = document.createElement("style");
       style.id = "attendancePrintStyle";
@@ -197,18 +223,19 @@ window.AttendanceExport = (() => {
     sheet.id = "attendancePrintSheet";
     sheet.innerHTML = `
       <h1>${esc(data.name)} · 上课打卡记录</h1>
-      <p class="ap-sub">记录期间 ${esc(data.range)} · 导出于 ${esc(nowText())}</p>
+      <p class="ap-sub">导出范围：${esc(range?.label || "全部记录")} · 导出于 ${esc(nowText())}</p>
       <div class="ap-stats">
         <div class="ap-stat is-present"><b>${data.counts.present} 次</b><small>到课</small></div>
         <div class="ap-stat is-makeup"><b>${data.counts.makeup} 次</b><small>补课</small></div>
         <div class="ap-stat is-leave"><b>${data.counts.leave} 次</b><small>请假</small></div>
-        <div class="ap-stat"><b>${data.lessons.done} 次</b><small>已上</small></div>
-        <div class="ap-stat"><b>${data.lessons.due} 次</b><small>应上（含续课）</small></div>
-        <div class="ap-stat"><b>${data.lessons.left} 次</b><small>剩余</small></div>
+        <div class="ap-stat"><b>${data.lessons.done} 次</b><small>当前已上</small></div>
+        <div class="ap-stat"><b>${data.lessons.due} 次</b><small>当前应上</small></div>
+        <div class="ap-stat"><b>${data.lessons.left} 次</b><small>当前剩余</small></div>
       </div>
-      ${data.initial || data.adjusted ? `<p class="ap-sum">说明：已上 ${data.lessons.done} 次 = ${data.initial ? `系统启用时（${esc(data.initial.date)}）填入的初始次数 ${data.initial.count} 次 + ` : ""}启用后到课记录 ${data.counts.present} 次${data.adjusted ? ` ${data.adjusted > 0 ? "+" : "−"} 手动调整 ${Math.abs(data.adjusted)} 次` : ""}。初始次数没有逐日记录，下面的月历和明细只含启用后的打卡。</p>` : ""}
+      ${data.initial ? `<p class="ap-sum">说明：系统启用时（${esc(data.initial.date)}）填入了初始已上 ${data.initial.count} 次，这部分没有逐日记录，月历和明细里只有启用后的打卡。</p>` : ""}
       <p class="ap-legend"><span><i class="is-present"></i>到课</span><span><i class="is-makeup"></i>补课</span><span><i class="is-leave"></i>请假</span><span>灰底为周末</span><span class="ap-note">补课和请假不扣次数</span></p>
       <div class="ap-months">${months || "<p>暂无打卡记录</p>"}</div>
+      ${renewSection}
       <h3>打卡明细（${data.rows.length} 条）</h3>
       <table><thead><tr><th>日期</th><th>星期</th><th>状态</th><th>课程</th></tr></thead><tbody>${detail}</tbody></table>`;
     document.body.append(sheet);

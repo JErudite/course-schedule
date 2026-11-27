@@ -3982,7 +3982,8 @@ function afterOccurrenceAttendanceSaved(isoDate) {
 function shiftStudentLessons(studentId, from, to) {
   const delta = (to === "present" ? 1 : 0) - (from === "present" ? 1 : 0);
   const student = students.find((item) => item.id === studentId);
-  if (student && delta) student.current_lesson_count = (Number(student.current_lesson_count) || 0) + delta;
+  // Never below 0, like the database (a renewal resets 已上, so undoing an older 到课 has nothing to refund).
+  if (student && delta) student.current_lesson_count = Math.max(0, (Number(student.current_lesson_count) || 0) + delta);
 }
 
 // Saves are optimistic: the mark, the balance and the message change on the click, and only a

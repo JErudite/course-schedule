@@ -185,11 +185,35 @@ window.CourseOperations = (() => {
     // Export (11-27): a printable page saved as PDF; both use every record, not just the loaded page.
     const allRecords=async()=>{const all=[];for(;;){const page=await rpc("get_student_attendance_records",{p_student_id:id,p_offset:all.length});all.push(...page);if(!page.length||all.length>=(Number(page[0]?.total_count)||0))break;}return all;};
     const who=()=>students.find(s=>s.id===id)||{username:name(id)};
-    // The starting count filled in when the ledger began (its first entry is that snapshot).
-    const initialCount=async()=>{const rows=await query(supabaseClient.from("lesson_ledger").select("new_current,reason,created_at").eq("student_id",id).order("id",{ascending:true}).limit(1));const r=rows?.[0];return r&&String(r.reason||"").includes("快照")?{count:Number(r.new_current)||0,date:String(r.created_at).slice(0,10)}:null;};
+    // The lesson ledger: its first entry is the starting snapshot; entries that change 应上次数 are renewals (续课) or manual changes.
+    const bjDate=(t)=>new Date(t).toLocaleDateString("sv-SE",{timeZone:"Asia/Shanghai"});
+    const ledgerInfo=async()=>{const rows=[];for(;;){const page=await query(supabaseClient.from("lesson_ledger").select("id,old_current,new_current,old_required,new_required,reason,created_at").eq("student_id",id).order("id",{ascending:true}).range(rows.length,rows.length+999));rows.push(...page);if(page.length<1000)break;}
+      const first=rows[0],snapshot=first&&String(first.reason||"").includes("快照")?first:null;
+      return{initial:snapshot?{count:Number(snapshot.new_current)||0,date:bjDate(snapshot.created_at)}:null,
+        // Renewals (续课 button) and hand edits of 已上/应上; attendance entries start with their date and are left out.
+        renewals:rows.filter(r=>r!==snapshot&&!/^\d{4}-\d{2}-\d{2}/.test(String(r.reason||""))&&(Number(r.new_required)!==Number(r.old_required)||Number(r.new_current)!==Number(r.old_current)))
+          .map(r=>({date:bjDate(r.created_at),oldCurrent:Number(r.old_current)||0,newCurrent:Number(r.new_current)||0,oldRequired:Number(r.old_required)||0,newRequired:Number(r.new_required)||0,reason:r.reason}))};};
     const exportBar=el("div","","student-attendance-export");
     // PDF only (user 11-27 dropped the Excel button; AttendanceExport.excel stays available).
-    exportBar.append(button("导出 PDF",async()=>{const all=await allRecords();if(!all.length){showStatus("该学生暂无打卡记录，无需导出");return;}window.AttendanceExport.pdf(who(),all,await initialCount());}));
+    exportBar.append(button("导出 PDF",async()=>{
+      const all=await allRecords();if(!all.length){showStatus("该学生暂无打卡记录，无需导出");return;}
+      const info=await ledgerInfo();const lastRenewal=[...info.renewals].reverse().find(r=>String(r.reason||"").startsWith("续课"));
+      const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Shanghai"});
+      const choices=[...(lastRenewal?[["renewal",`上次续课至今（${lastRenewal.date} 起）`]]:[]),["all","全部记录"],["custom","自定义时间段"]];
+      const scope=select("导出范围",choices,choices[0][0]);
+      const from=input("开始日期","date",lastRenewal?.date||String(all[all.length-1].attendance_date).slice(0,10)),to=input("结束日期","date",today);
+      const syncDates=()=>{const custom=scope.control.value==="custom";from.field.hidden=!custom;to.field.hidden=!custom;};scope.control.addEventListener("change",syncDates);syncDates();
+      const range=await formDialog("导出打卡记录 PDF","选择要导出的时间段；统计、月历和明细都只算这段时间。",[scope.field,from.field,to.field],"导出",async()=>{
+        const v=scope.control.value;
+        if(v==="renewal")return{from:lastRenewal.date,to:today,label:`${lastRenewal.date} 至今（上次续课起）`};
+        if(v==="all")return{from:"0000-01-01",to:"9999-12-31",label:"全部记录"};
+        const a=from.control.value,b=to.control.value;if(!a||!b)throw new Error("请选择开始和结束日期");if(a>b)throw new Error("开始日期不能晚于结束日期");
+        return{from:a,to:b,label:`${a} 至 ${b}`};});
+      if(!range)return;
+      const inRange=d=>d>=range.from&&d<=range.to;
+      const records=all.filter(r=>inRange(String(r.attendance_date).slice(0,10)));
+      window.AttendanceExport.pdf(who(),records,info.initial&&inRange(info.initial.date)?info.initial:null,info.renewals.filter(r=>inRange(r.date)),range);
+    }));
     body.append(exportBar,count,records);
     let offset=0, lastYear="";
     const more=button("加载更早的打卡记录",load);body.append(more);
@@ -277,11 +301,13 @@ window.CourseOperations = (() => {
     const s=students.find(x=>x.id===id);if(!canEdit||!s)return;
     const count=input("续课次数","number","");count.control.min=1;count.control.max=1000;count.control.step=1;count.control.inputMode="numeric";
     const note=input("备注（选填，学生在课时明细里能看到）");note.control.maxLength=200;note.control.placeholder="例如：秋季续费";
-    return formDialog(`给${s.username}续课`,`现在：已上 ${s.current_lesson_count} 次 / 应上 ${s.required_lesson_count} 次，还剩 ${getStudentRemainingCount(s)} 次。续课会增加“应上”次数，并记入课时明细。`,[count.field,note.field],"确认续课",async()=>{
+    const left=getStudentRemainingCount(s);
+    const preview=hint("");const syncPreview=()=>{const n=Number(count.control.value);preview.textContent=/^\d+$/.test(count.control.value.trim())&&n>=1?`续课后：已上 0 次 / 应上 ${left+n} 次${left?`（剩余的 ${left} 次并入）`:""}`:"";};count.control.addEventListener("input",syncPreview);
+    return formDialog(`给${s.username}续课`,`现在：已上 ${s.current_lesson_count} 次 / 应上 ${s.required_lesson_count} 次，还剩 ${left} 次。续课后“已上”清零，“应上”改为本次续课次数${left?`加上剩余的 ${left} 次`:""}，并记入课次明细。`,[count.field,preview,note.field],"确认续课",async()=>{
       const n=Number(count.control.value);if(!/^\d+$/.test(count.control.value.trim())||n<1||n>1000)throw new Error("续课次数请填 1–1000 的整数");
       const extra=note.control.value.trim();
-      await rpc("adjust_student_lessons",{p_student_id:id,...lessonAdjustmentValues(s.current_lesson_count,s.required_lesson_count+n,`续课 +${n} 次${extra?`：${extra}`:""}`),p_expected_current:s.current_lesson_count,p_expected_required:s.required_lesson_count});
-      await loadStudents();const updated=students.find(x=>x.id===id)||s;showStatus(`已给${s.username}续课 ${n} 次，现在还剩 ${getStudentRemainingCount(updated)} 次`);
+      await rpc("adjust_student_lessons",{p_student_id:id,...lessonAdjustmentValues(0,left+n,`续课 +${n} 次（已上清零；上期已上 ${s.current_lesson_count} / 应上 ${s.required_lesson_count}${left?`，剩余 ${left} 次并入`:""}）${extra?`：${extra}`:""}`),p_expected_current:s.current_lesson_count,p_expected_required:s.required_lesson_count});
+      await loadStudents();const updated=students.find(x=>x.id===id)||s;showStatus(`已给${s.username}续课 ${n} 次：已上清零，现在应上 ${updated.required_lesson_count} 次`);
       if(canEdit&&!attendanceManagementPage.hidden)await loadAttendance();return true;
     });
   }
