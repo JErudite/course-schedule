@@ -182,7 +182,7 @@ window.CourseOperations = (() => {
   }
   async function renderStudentAttendance(body,id){
     const count=hint("正在读取打卡记录…"), records=list("该学生暂无打卡记录");
-    // Export (11-27): a printable page saved as PDF; both use every record, not just the loaded page.
+    // Export (11-27): a PDF file downloaded directly; both use every record, not just the loaded page.
     const allRecords=async()=>{const all=[];for(;;){const page=await rpc("get_student_attendance_records",{p_student_id:id,p_offset:all.length});all.push(...page);if(!page.length||all.length>=(Number(page[0]?.total_count)||0))break;}return all;};
     const who=()=>students.find(s=>s.id===id)||{username:name(id)};
     // The lesson ledger: its first entry is the starting snapshot; entries that change 应上次数 are renewals (续课) or manual changes.
@@ -212,7 +212,7 @@ window.CourseOperations = (() => {
       if(!range)return;
       const inRange=d=>d>=range.from&&d<=range.to;
       const records=all.filter(r=>inRange(String(r.attendance_date).slice(0,10)));
-      window.AttendanceExport.pdf(who(),records,info.initial&&inRange(info.initial.date)?info.initial:null,info.renewals.filter(r=>inRange(r.date)),range);
+      showStatus("正在生成 PDF…");await window.AttendanceExport.pdf(who(),records,info.initial&&inRange(info.initial.date)?info.initial:null,info.renewals.filter(r=>inRange(r.date)),range);showStatus("PDF 已下载，可在浏览器的“下载”里找到");
     }));
     body.append(exportBar,count,records);
     let offset=0, lastYear="";

@@ -124,80 +124,66 @@ window.AttendanceExport = (() => {
     ], `${safeName(data.name)}_打卡记录_${stamp()}.xlsx`);
   }
 
-  // PDF: a print-only sheet added to the page; the browser's print dialog saves it as PDF.
-  const PRINT_CSS = `
-@media screen { #attendancePrintSheet { display: none; } }
-@media print {
-  @page { size: A4 portrait; margin: 12mm 11mm; }
-  body.is-printing-attendance > *:not(#attendancePrintSheet) { display: none !important; }
-  body.is-printing-attendance { background: #fff !important; }
-  #attendancePrintSheet { display: block; color: #2a1d16; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 11px;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #attendancePrintSheet h1 { margin: 0 0 2px; font: 600 22px/1.2 Georgia, "Songti SC", "SimSun", serif; }
-  #attendancePrintSheet .ap-sub { margin: 0 0 10px; color: #7b6f63; }
-  #attendancePrintSheet .ap-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
-  #attendancePrintSheet .ap-stat { padding: 6px 8px; border: 1px solid #e2d9cc; border-radius: 6px; }
-  #attendancePrintSheet .ap-stat b { display: block; font-size: 16px; }
-  #attendancePrintSheet .ap-stat small { color: #7b6f63; }
-  #attendancePrintSheet .ap-legend { display: flex; gap: 14px; margin: 0 0 8px; color: #5b5047; }
-  #attendancePrintSheet .is-renew { background: #f3e3b5; }
-  #attendancePrintSheet table.ap-renew { margin-bottom: 12px; }
-  #attendancePrintSheet .ap-sum { margin: -4px 0 8px; color: #5b5047; }
-  #attendancePrintSheet .ap-note { color: #c0261d; font-weight: 700; }
-  #attendancePrintSheet .ap-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
-  #attendancePrintSheet .ap-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  #attendancePrintSheet .ap-month { break-inside: avoid; padding: 6px; border: 1px solid #e2d9cc; border-radius: 6px; }
-  #attendancePrintSheet .ap-month h2 { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 12px; }
-  #attendancePrintSheet .ap-month h2 small { color: #7b6f63; font-weight: 400; }
-  #attendancePrintSheet .ap-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-  #attendancePrintSheet .ap-cal span { min-height: 22px; padding-top: 2px; border-radius: 3px; font-size: 9px; line-height: 1.15; }
-  #attendancePrintSheet .ap-cal .ap-wd { min-height: 0; color: #9a8f83; }
-  #attendancePrintSheet .ap-cal .ap-we { background: #f7f4ef; }
-  #attendancePrintSheet .ap-cal b { display: block; font-size: 9px; }
-  #attendancePrintSheet .is-present { background: #cdebd3; }
-  #attendancePrintSheet .is-makeup { background: #cfe2f7; }
-  #attendancePrintSheet .is-leave { background: #fad9c2; }
-  #attendancePrintSheet table { width: 100%; border-collapse: collapse; }
-  #attendancePrintSheet th, #attendancePrintSheet td { padding: 3px 6px; border-bottom: 1px solid #ece5da; text-align: left; }
-  #attendancePrintSheet th { background: #f1ebe2; }
-  #attendancePrintSheet tr { break-inside: avoid; }
-  #attendancePrintSheet td.ap-st { width: 44px; text-align: center; font-weight: 700; }
-  #attendancePrintSheet h3 { margin: 6px 0; font-size: 13px; }
-}`;
+  // PDF for parents (user 11-27): built off-screen, drawn with html2canvas-pro and saved with jsPDF, so
+  // the button downloads a file straight away (no print dialog, no printer). Kept short on purpose.
+  const SHEET_CSS = `
+#attendancePdfSheet { position: fixed; left: -12000px; top: 0; width: 760px; padding: 0; background: #fff; color: #2a1d16;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 12px; line-height: 1.4; }
+#attendancePdfSheet * { box-sizing: border-box; }
+#attendancePdfSheet h1 { margin: 0 0 12px; font: 600 24px/1.2 Georgia, "Songti SC", "SimSun", serif; }
+#attendancePdfSheet .ap-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+#attendancePdfSheet .ap-stat { padding: 7px 9px; border: 1px solid #e2d9cc; border-radius: 6px; }
+#attendancePdfSheet .ap-stat b { display: block; font-size: 17px; }
+#attendancePdfSheet .ap-stat small { color: #7b6f63; font-size: 11px; }
+#attendancePdfSheet .ap-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; color: #5b5047; }
+#attendancePdfSheet .ap-legend i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
+#attendancePdfSheet .ap-legend em { font-style: normal; color: #c0261d; font-weight: 700; margin-right: 3px; }
+#attendancePdfSheet .ap-legend em.ap-work { color: #9a6a00; }
+#attendancePdfSheet .ap-note { color: #c0261d; font-weight: 700; }
+#attendancePdfSheet .ap-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+#attendancePdfSheet .ap-month { padding: 7px; border: 1px solid #e2d9cc; border-radius: 6px; }
+#attendancePdfSheet .ap-month h2 { display: flex; justify-content: space-between; margin: 0 0 5px; font-size: 13px; }
+#attendancePdfSheet .ap-month h2 small { color: #7b6f63; font-weight: 400; font-size: 11px; }
+#attendancePdfSheet .ap-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+#attendancePdfSheet .ap-cal span { position: relative; min-height: 30px; padding-top: 2px; border-radius: 3px; font-size: 10px; line-height: 1.15; }
+#attendancePdfSheet .ap-cal .ap-wd { min-height: 0; color: #9a8f83; }
+#attendancePdfSheet .ap-cal .ap-we { background: #f7f4ef; }
+#attendancePdfSheet .ap-cal b { display: block; font-size: 10px; }
+#attendancePdfSheet .ap-cal .ap-hol { color: #c0261d; }
+#attendancePdfSheet .ap-cal .ap-hol:not(.is-present):not(.is-makeup):not(.is-leave) { background: #fdecea; }
+#attendancePdfSheet .ap-cal .ap-work:not(.is-present):not(.is-makeup):not(.is-leave) { background: #fbf1d6; }
+#attendancePdfSheet .ap-cal i { display: block; font-style: normal; font-size: 8px; line-height: 1.1; white-space: nowrap; overflow: hidden; }
+#attendancePdfSheet .ap-cal .ap-hol i { color: #c0261d; }
+#attendancePdfSheet .ap-cal .ap-work i { color: #9a6a00; }
+#attendancePdfSheet .is-present { background: #cdebd3; }
+#attendancePdfSheet .is-makeup { background: #cfe2f7; }
+#attendancePdfSheet .is-leave { background: #fad9c2; }
+#attendancePdfSheet .is-renew { background: #f3e3b5; }
+#attendancePdfSheet h3 { margin: 8px 0 6px; font-size: 14px; }
+#attendancePdfSheet table { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
+#attendancePdfSheet th, #attendancePdfSheet td { padding: 5px 7px; border-bottom: 1px solid #ece5da; text-align: left; }
+#attendancePdfSheet th { background: #f1ebe2; }
+#attendancePdfSheet td.ap-st { width: 52px; text-align: center; font-weight: 700; }
+#attendancePdfSheet th { white-space: nowrap; }
+#attendancePdfSheet table.ap-renew td.ap-st { width: 96px; white-space: nowrap; }
+#attendancePdfSheet table.ap-renew td:first-child { width: 170px; }`;
 
-  // renewals: lesson-ledger rows that changed 应上次数 (续课 or a manual change), oldest first:
-  //   { date, oldRequired, newRequired, reason }
-  // range: { from, to, label } chosen in the export dialog (records/renewals arrive already filtered).
-  function pdf(student, records, initial = null, renewals = [], range = null) {
-    const data = prepare(student, records, initial);
-    const changes = renewals.map((r) => {
-      const reason = String(r.reason || "");
-      const isRenewal = reason.startsWith("续课");
-      const bought = isRenewal ? Number((reason.match(/^续课\s*[+＋]?\s*(\d+)/) || [])[1]) : NaN;
-      const delta = Number.isFinite(bought) ? bought : r.newRequired - r.oldRequired;
-      const note = isRenewal ? reason.replace(/^续课\s*[+＋]?\s*\d+\s*次\s*/, "").replace(/^[：:]\s*/, "").replace(/^（/, "").replace(/）[：:]?\s*/, "；").replace(/；$/, "") : "";
-      return { ...r, delta, isRenewal, note };
-    });
-    const renewedTotal = changes.filter((c) => c.isRenewal).reduce((sum, c) => sum + c.delta, 0);
-    const manualCount = changes.filter((c) => !c.isRenewal).length;
-    const move = (a, b) => (a === b ? `${a} 次（未变）` : `${a} → ${b} 次`);
-    const changeRows = changes.map((c) => `<tr><td>${esc(c.date)}</td>
-      <td class="ap-st ${c.isRenewal ? "is-renew" : ""}">${c.isRenewal ? "续费" : "调整"}</td>
-      <td><b>${c.isRenewal ? `+${c.delta} 次` : "—"}</b></td>
-      <td>${move(c.oldCurrent ?? 0, c.newCurrent ?? 0)}</td>
-      <td>${move(c.oldRequired, c.newRequired)}</td>
-      <td>${esc(c.isRenewal ? c.note : "手动修改已上/应上次数")}</td></tr>`).join("");
-    const renewSection = changes.length ? `
-      <h3>续费与调整记录（续费 ${changes.filter((c) => c.isRenewal).length} 次，共 +${renewedTotal} 次${manualCount ? `；手动调整 ${manualCount} 次` : ""}）</h3>
-      <table class="ap-renew"><thead><tr><th>日期</th><th>类型</th><th>续费</th><th>已上</th><th>应上</th><th>备注</th></tr></thead><tbody>${changeRows}</tbody></table>` : `
-      <h3>续费与调整记录</h3><p class="ap-sum">这段时间没有续费或手动调整。</p>`;
-    if (!document.querySelector("#attendancePrintStyle")) {
-      const style = document.createElement("style");
-      style.id = "attendancePrintStyle";
-      style.textContent = PRINT_CSS;
-      document.head.append(style);
+  const loaded = new Map();
+  function loadScript(src) {
+    if (!loaded.has(src)) {
+      loaded.set(src, new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => { loaded.delete(src); reject(new Error("PDF 工具加载失败，请检查网络后重试")); };
+        document.head.append(script);
+      }));
     }
-    document.querySelector("#attendancePrintSheet")?.remove();
+    return loaded.get(src);
+  }
+
+  function buildSheet(data, renewals) {
+    const holiday = (date) => (typeof window.getOfficialDayInfo === "function" ? window.getOfficialDayInfo(date) : null);
     const months = [...data.months.keys()].sort().map((key) => {
       const [y, m] = key.split("-").map(Number);
       const days = data.months.get(key);
@@ -207,49 +193,108 @@ window.AttendanceExport = (() => {
       const cells = [];
       for (let i = 0; i < lead; i += 1) cells.push("<span></span>");
       for (let day = 1; day <= length; day += 1) {
+        const date = new Date(y, m - 1, day);
         const list = days.get(day);
-        const weekday = new Date(y, m - 1, day).getDay();
-        if (list) {
-          list.forEach((r) => { if (tally[r.status] !== undefined) tally[r.status] += 1; });
-          cells.push(`<span class="is-${esc(dayStatus(list))}">${day}<b>${esc(dayMark(list))}</b></span>`);
-        } else cells.push(`<span class="${weekday === 0 || weekday === 6 ? "ap-we" : ""}">${day}</span>`);
+        const info = holiday(date);
+        const classes = [];
+        if (list) classes.push(`is-${dayStatus(list)}`);
+        else if (date.getDay() === 0 || date.getDay() === 6) classes.push("ap-we");
+        if (info?.type === "holiday") classes.push("ap-hol");
+        if (info?.type === "workday") classes.push("ap-work");
+        const tag = info ? `<i>${esc(info.type === "workday" ? "班" : String(info.name || "休").replace(/节$/, ""))}</i>` : "";
+        if (list) list.forEach((r) => { if (tally[r.status] !== undefined) tally[r.status] += 1; });
+        cells.push(`<span class="${classes.join(" ")}">${day}${list ? `<b>${esc(dayMark(list))}</b>` : ""}${tag}</span>`);
       }
       return `<section class="ap-month"><h2>${y}年${m}月<small>到${tally.present} 补${tally.makeup} 假${tally.leave}</small></h2>
         <div class="ap-cal">${["一", "二", "三", "四", "五", "六", "日"].map((w) => `<span class="ap-wd">${w}</span>`).join("")}${cells.join("")}</div></section>`;
     }).join("");
+    // Parents see the renewals only (续课 button entries): date, how many, their note.
+    const bought = renewals.map((r) => {
+      const reason = String(r.reason || "");
+      if (!reason.startsWith("续课")) return null;
+      const n = Number((reason.match(/^续课\s*[+＋]?\s*(\d+)/) || [])[1]);
+      const note = (reason.match(/[：:]\s*([^：:]+)$/) || [])[1] || "";
+      return Number.isFinite(n) ? { date: r.date, n, note } : null;
+    }).filter(Boolean);
+    const renewSection = bought.length ? `
+      <h3>续费记录</h3>
+      <table class="ap-renew"><thead><tr><th>日期</th><th>续费次数</th><th>备注</th></tr></thead><tbody>${bought.map((b) => `<tr><td>${esc(b.date)}</td>
+        <td class="ap-st is-renew">+${b.n} 次</td><td>${esc(b.note)}</td></tr>`).join("")}</tbody></table>` : "";
     const detail = data.rows.map((r) => `<tr><td>${esc(r.date)}</td><td>周${WEEKDAY[parse(r.date).getDay()]}</td>
-      <td class="ap-st is-${esc(r.status)}">${esc(LABEL[r.status] || r.status)}</td><td>${esc(r.courses)}${r.legacy ? "（旧版按日记录）" : ""}</td></tr>`).join("");
+      <td class="ap-st is-${esc(r.status)}">${esc(LABEL[r.status] || r.status)}</td><td>${esc(r.courses)}</td></tr>`).join("");
     const sheet = document.createElement("div");
-    sheet.id = "attendancePrintSheet";
+    sheet.id = "attendancePdfSheet";
+    sheet.setAttribute("aria-hidden", "true");
     sheet.innerHTML = `
       <h1>${esc(data.name)} · 上课打卡记录</h1>
-      <p class="ap-sub">导出范围：${esc(range?.label || "全部记录")} · 导出于 ${esc(nowText())}</p>
       <div class="ap-stats">
         <div class="ap-stat is-present"><b>${data.counts.present} 次</b><small>到课</small></div>
         <div class="ap-stat is-makeup"><b>${data.counts.makeup} 次</b><small>补课</small></div>
         <div class="ap-stat is-leave"><b>${data.counts.leave} 次</b><small>请假</small></div>
-        <div class="ap-stat"><b>${data.lessons.done} 次</b><small>当前已上</small></div>
-        <div class="ap-stat"><b>${data.lessons.due} 次</b><small>当前应上</small></div>
-        <div class="ap-stat"><b>${data.lessons.left} 次</b><small>当前剩余</small></div>
+        <div class="ap-stat"><b>${data.lessons.done} 次</b><small>已上</small></div>
+        <div class="ap-stat"><b>${data.lessons.due} 次</b><small>应上</small></div>
+        <div class="ap-stat"><b>${data.lessons.left} 次</b><small>剩余</small></div>
       </div>
-      ${data.initial ? `<p class="ap-sum">说明：系统启用时（${esc(data.initial.date)}）填入了初始已上 ${data.initial.count} 次，这部分没有逐日记录，月历和明细里只有启用后的打卡。</p>` : ""}
-      <p class="ap-legend"><span><i class="is-present"></i>到课</span><span><i class="is-makeup"></i>补课</span><span><i class="is-leave"></i>请假</span><span>灰底为周末</span><span class="ap-note">补课和请假不扣次数</span></p>
-      <div class="ap-months">${months || "<p>暂无打卡记录</p>"}</div>
+      <p class="ap-legend"><span><i class="is-present"></i>到课</span><span><i class="is-makeup"></i>补课</span><span><i class="is-leave"></i>请假</span><span><em>休</em>法定节假日</span><span><em class="ap-work">班</em>调休上班</span><span class="ap-note">补课和请假不扣次数</span></p>
+      <div class="ap-months">${months || "<p>这段时间没有打卡记录</p>"}</div>
       ${renewSection}
-      <h3>打卡明细（${data.rows.length} 条）</h3>
+      <h3>打卡明细</h3>
       <table><thead><tr><th>日期</th><th>星期</th><th>状态</th><th>课程</th></tr></thead><tbody>${detail}</tbody></table>`;
+    return sheet;
+  }
+
+  // range: { from, to, label } chosen in the export dialog (records/renewals arrive already filtered).
+  async function pdf(student, records, initial = null, renewals = [], range = null) {
+    const data = prepare(student, records, initial);
+    await Promise.all([loadScript("vendor/jspdf-4.2.1.umd.min.js"), loadScript("vendor/html2canvas-pro-2.6.5.min.js")]);
+    if (!document.querySelector("#attendancePdfStyle")) {
+      const style = document.createElement("style");
+      style.id = "attendancePdfStyle";
+      style.textContent = SHEET_CSS;
+      document.head.append(style);
+    }
+    document.querySelector("#attendancePdfSheet")?.remove();
+    const sheet = buildSheet(data, renewals);
     document.body.append(sheet);
-    const title = document.title;
-    document.title = `${safeName(data.name)}_打卡记录_${stamp()}`; // default file name in "Save as PDF"
-    document.body.classList.add("is-printing-attendance");
-    const done = () => {
-      document.body.classList.remove("is-printing-attendance");
-      document.title = title;
+    try {
+      await document.fonts?.ready;
+      const scale = 2;
+      const render = typeof window.html2canvas === "function" ? window.html2canvas : window.html2canvas.default;
+      const canvas = await render(sheet, { scale, backgroundColor: "#ffffff", logging: false });
+      // Cut pages between blocks/rows, never through one.
+      const top = sheet.getBoundingClientRect().top;
+      const breaks = [...sheet.querySelectorAll("h1, .ap-stats, .ap-legend, .ap-month, h3, tr")]
+        .map((el) => Math.round((el.getBoundingClientRect().bottom - top) * scale))
+        .sort((a, b) => a - b);
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+      const margin = 12;
+      const usableW = 210 - margin * 2;
+      const usableH = 297 - margin * 2;
+      const pxPerMm = canvas.width / usableW;
+      const pageH = Math.floor(usableH * pxPerMm);
+      let start = 0;
+      let first = true;
+      while (start < canvas.height - 2) {
+        const limit = start + pageH;
+        let cut = limit >= canvas.height ? canvas.height : Math.max(...breaks.filter((b) => b > start + pageH * 0.3 && b <= limit), 0);
+        if (!cut || cut <= start) cut = Math.min(limit, canvas.height);
+        const slice = document.createElement("canvas");
+        slice.width = canvas.width;
+        slice.height = cut - start;
+        const ctx = slice.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, slice.width, slice.height);
+        ctx.drawImage(canvas, 0, start, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+        if (!first) doc.addPage();
+        doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", margin, margin, usableW, slice.height / pxPerMm);
+        first = false;
+        start = cut;
+      }
+      doc.save(`${safeName(data.name)}_打卡记录_${stamp()}.pdf`);
+    } finally {
       sheet.remove();
-      window.removeEventListener("afterprint", done);
-    };
-    window.addEventListener("afterprint", done);
-    window.print();
+    }
   }
 
   return { excel, pdf, prepare };
