@@ -95,6 +95,52 @@ const officialHolidaySchedules = {
     ],
     workdays: ["2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10"],
   },
+  2027: {
+    source: "国务院办公厅关于2027年部分节假日安排的通知",
+    sourceUrl: "https://www.gov.cn/zhengce/content/202611/content_7085101.htm",
+    holidays: [
+      { name: "元旦", start: "2027-01-01", end: "2027-01-03" },
+      { name: "春节", start: "2027-02-05", end: "2027-02-13" },
+      { name: "清明节", start: "2027-04-03", end: "2027-04-05" },
+      { name: "劳动节", start: "2027-05-01", end: "2027-05-05" },
+      { name: "端午节", start: "2027-06-09", end: "2027-06-09" },
+      { name: "中秋节", start: "2027-09-15", end: "2027-09-15" },
+      { name: "国庆节", start: "2027-10-01", end: "2027-10-07" },
+    ],
+    workdays: ["2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"],
+  },
+};
+// Years the State Council has not announced yet (each November it publishes the next year). Only the days fixed by
+// 《全国年节及纪念日放假办法》(国务院令第795号) are listed; bridge days and make-up workdays are unknown until then.
+// When a notice comes out, add the year to officialHolidaySchedules above: it takes precedence over this table.
+const statutoryHolidaySchedules = {
+  2028: [
+    { name: "元旦", start: "2028-01-01", end: "2028-01-01" },
+    { name: "春节", start: "2028-01-25", end: "2028-01-28" },
+    { name: "清明节", start: "2028-04-04", end: "2028-04-04" },
+    { name: "劳动节", start: "2028-05-01", end: "2028-05-02" },
+    { name: "端午节", start: "2028-05-28", end: "2028-05-28" },
+    { name: "国庆节", start: "2028-10-01", end: "2028-10-02" },
+    { name: "国庆节、中秋节", start: "2028-10-03", end: "2028-10-03" },
+  ],
+  2029: [
+    { name: "元旦", start: "2029-01-01", end: "2029-01-01" },
+    { name: "春节", start: "2029-02-12", end: "2029-02-15" },
+    { name: "清明节", start: "2029-04-04", end: "2029-04-04" },
+    { name: "劳动节", start: "2029-05-01", end: "2029-05-02" },
+    { name: "端午节", start: "2029-06-16", end: "2029-06-16" },
+    { name: "中秋节", start: "2029-09-22", end: "2029-09-22" },
+    { name: "国庆节", start: "2029-10-01", end: "2029-10-03" },
+  ],
+  2030: [
+    { name: "元旦", start: "2030-01-01", end: "2030-01-01" },
+    { name: "春节", start: "2030-02-02", end: "2030-02-05" },
+    { name: "清明节", start: "2030-04-05", end: "2030-04-05" },
+    { name: "劳动节", start: "2030-05-01", end: "2030-05-02" },
+    { name: "端午节", start: "2030-06-05", end: "2030-06-05" },
+    { name: "中秋节", start: "2030-09-12", end: "2030-09-12" },
+    { name: "国庆节", start: "2030-10-01", end: "2030-10-03" },
+  ],
 };
 const scheduleViews = new Set(["week", "month", "year"]);
 const pageFontSizeMinimum = 80;
@@ -354,7 +400,10 @@ function toISODate(date) {
 function getOfficialDayInfo(date) {
   const isoDate = toISODate(date);
   const scheduleForYear = officialHolidaySchedules[date.getFullYear()];
-  if (!scheduleForYear) return null;
+  if (!scheduleForYear) {
+    const statutory = statutoryHolidaySchedules[date.getFullYear()]?.find((item) => isoDate >= item.start && isoDate <= item.end);
+    return statutory ? { type: "holiday", name: statutory.name, label: "休", provisional: true } : null;
+  }
   if (scheduleForYear.workdays.includes(isoDate)) {
     return { type: "workday", name: "调休上班", label: "班" };
   }
@@ -3592,11 +3641,12 @@ function getCourseStudentNames(course) {
 
 function createHolidayBadge(info, { includeName = false } = {}) {
   if (!info) return null;
-  const wrapper = createElement("span", `calendar-day-status is-${info.type}`);
+  const wrapper = createElement("span", `calendar-day-status is-${info.type}${info.provisional ? " is-provisional" : ""}`);
+  const kind = info.type === "workday" ? "调休上班" : info.provisional ? "法定放假，调休待国务院公布" : "法定放假";
   const badge = createElement("i", `calendar-status-badge is-${info.type}`, info.label);
   badge.setAttribute("aria-hidden", "true");
-  wrapper.setAttribute("aria-label", `${info.name}，${info.type === "holiday" ? "法定放假" : "调休上班"}`);
-  wrapper.title = `${info.name} · ${info.type === "holiday" ? "法定放假" : "调休上班"}`;
+  wrapper.setAttribute("aria-label", `${info.name}，${kind}`);
+  wrapper.title = `${info.name} · ${kind}`;
   wrapper.append(badge);
   if (includeName) wrapper.append(createElement("small", "", info.name));
   return wrapper;
@@ -4139,7 +4189,7 @@ function updateHolidayDataNote(year) {
     note.title = holidaySchedule.source;
     return;
   }
-  note.textContent = `${year}年官方放假调休安排暂未收录`;
+  note.textContent = statutoryHolidaySchedules[year] ? `${year}年 · 仅法定节日，调休待国务院公布` : `${year}年官方放假调休安排暂未收录`;
   note.removeAttribute("title");
 }
 
@@ -4585,7 +4635,7 @@ function renderSidebarMonth(container) {
       inSelectedWeek ? "is-in-week" : "",
       inSelectedWeek && date.getDay() === 1 ? "is-week-start" : "",
       inSelectedWeek && date.getDay() === 0 ? "is-week-end" : "",
-      info?.type === "holiday" ? "is-holiday" : "",
+      info ? `is-${info.type}` : "",
       getOccurrencesForDate(date).length ? "has-course" : "",
     ].filter(Boolean).join(" "), String(date.getDate()));
     button.type = "button";
@@ -4722,9 +4772,8 @@ function renderStudentAgenda(occurrences) {
     const head = createElement("div", "agenda-date");
     head.append(createElement("span", "", isToday ? "今天" : label), createElement("strong", "", String(date.getDate())));
     const list = createElement("div", "agenda-items");
-    if (!courses.length) {
-      list.append(createElement("span", "agenda-empty", info?.type === "holiday" ? `${info.name} · 没有课` : "没有课"));
-    }
+    if (info) list.append(createHolidayBadge(info, { includeName: true }));
+    if (!courses.length) list.append(createElement("span", "agenda-empty", "没有课"));
     courses.forEach((course) => {
       const item = createElement("button", "agenda-item");
       item.type = "button";
@@ -4735,7 +4784,7 @@ function renderStudentAgenda(occurrences) {
       item.style.setProperty("--course-color", color && color !== defaultCourseColor ? color : defaultCourseAccent);
       item.append(
         createElement("strong", "", course.name),
-        createElement("span", "", `${formatTime(course.startTime)} – ${formatTime(getCourseEnd(course))}${info?.type === "workday" ? " · 调休上班" : ""}`),
+        createElement("span", "", `${formatTime(course.startTime)} – ${formatTime(getCourseEnd(course))}`),
       );
       item.addEventListener("click", () => showCourse(course.id, toISODate(date)));
       list.append(item);

@@ -7142,3 +7142,24 @@ body.can-edit .section-heading { display: none; }
 .login-tile-10 { background-image: url("assets/login/10.webp"); }
 .login-tile-11 { background-image: url("assets/login/11.webp"); }
 .login-tile-12 { background-image: url("assets/login/12.webp"); }
+
+/* ---------- Holidays and make-up workdays, readable at a glance (2026-12-29) ---------- */
+#scheduleGrid .day-header.is-holiday { background: color-mix(in srgb, #e01219 9%, var(--fc-paper, #ffffff)); }
+#scheduleGrid .day-header.is-workday { background: color-mix(in srgb, #e0a030 20%, var(--fc-paper, #ffffff)); }
+#scheduleGrid .day-header .calendar-day-status small { font-size: 11px; }
+#scheduleGrid .day-header .calendar-day-status .calendar-status-badge { font-size: 11px; }
+.sidebar-day.is-workday:not(.is-today, .is-outside)::before,
+.sidebar-day.is-holiday:not(.is-today, .is-outside)::before { content: "班"; position: absolute; top: 1px; right: 2px; color: #8a620d; font-size: 8px; font-weight: 700; line-height: 1; }
+.sidebar-day.is-holiday:not(.is-today, .is-outside)::before { content: "休"; color: var(--danger); }
+/* Statutory day of a year whose make-up days are not announced yet: hollow badge. */
+.calendar-day-status.is-provisional .calendar-status-badge.is-holiday { outline: 1px dashed currentColor; outline-offset: -1px; }
+.month-day .calendar-day-status.is-provisional .calendar-status-badge.is-holiday,
+.year-day .calendar-day-status.is-provisional .calendar-status-badge.is-holiday { background: #ffffff !important; color: #a33e35 !important; }
+.calendar-day-status.is-provisional small::after { content: " 调休待定"; font-weight: 500; }
+.agenda-items > .calendar-day-status { align-self: flex-start; margin-top: 3px; color: #a33e35; }
+.agenda-items > .calendar-day-status.is-workday { color: #8a620d; }
+.agenda-items > .calendar-day-status small { font-size: 12px; }
+@media (max-width: 640px) { /* 46px columns: the badge sits beside the number, not over the weekday */
+  #scheduleGrid .day-header > .calendar-day-status { top: auto; right: 2px; bottom: 9px; max-width: none; }
+  #scheduleGrid .day-header > .calendar-day-status small { display: none; }
+}
