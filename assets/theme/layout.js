@@ -147,7 +147,7 @@
     dock.innerHTML = `<span class="f-dock-mark" aria-hidden="true">课</span><div class="f-dock-group f-dock-views"></div><div class="f-dock-group f-dock-week"></div>`;
     dock.querySelector(".f-dock-views").append($("#scheduleViewSwitcher"));
     dock.querySelector(".f-dock-week").append($(".week-controls"));
-    dock.append($("#addCourse"));
+    dock.append($("#batchDeleteCourses"), $("#addCourse"));
     shell.append(dock);
 
     refresh();

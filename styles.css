@@ -7180,3 +7180,56 @@ body.can-edit .section-heading { display: none; }
   #scheduleGrid .day-header > .school-break-tag:not(.calendar-day-status) { display: none; } /* the green line stays */
   .month-day > .school-break-tag { font-size: 9px; white-space: normal; }
 }
+
+/* ---------- Batch deletion (2026-12-29): assets/batch-delete.js ---------- */
+.batch-delete-button[aria-pressed="true"] { border-color: #a33e35 !important; color: #a33e35 !important; }
+.f-dock .batch-delete-button { display: inline-flex; height: 46px; flex: 0 0 auto; align-items: center; gap: 7px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 8px; background: rgba(255, 255, 255, 0.32); color: var(--d-ink, #2a1d16); font-size: 14px; white-space: nowrap; }
+@media (min-width: 901px) { body.f-layout .f-dock { width: max-content; max-width: calc(100vw - 24px); } .f-dock .f-dock-mark { flex: 0 0 auto; } }
+.f-dock .batch-delete-button[hidden], .batch-bar[hidden] { display: none; }
+.f-dock .batch-delete-button:hover { background: rgba(255, 255, 255, 0.6); }
+.f-dock .batch-delete-button svg { width: 17px; height: 17px; }
+.batch-bar { position: absolute; bottom: calc(100% + 10px); left: 50%; display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 18px; border: 1px solid rgba(110, 31, 23, 0.22); border-radius: 12px; background: #fffaf2; box-shadow: 0 12px 32px rgba(60, 35, 20, 0.2); color: #2a1d16; transform: translateX(-50%); white-space: nowrap; }
+.batch-count { min-width: 84px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.f-dock .batch-bar button { height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid rgba(70, 40, 25, 0.18); border-radius: 9px; background: #ffffff; color: inherit; cursor: pointer; font: inherit; font-size: 14px; }
+.f-dock .batch-bar button:hover { background: #f6eee1; }
+.f-dock .batch-bar .batch-remove { border-color: #a3271d; background: #a3271d; color: #ffffff; font-weight: 600; }
+.f-dock .batch-bar .batch-remove:hover { background: #8a1f16; }
+.f-dock .batch-bar .batch-remove:disabled { border-color: rgba(70, 40, 25, 0.12); background: #ece3d5; color: #8d7f72; cursor: not-allowed; }
+body.is-batch-deleting :is(#scheduleGrid .course-card, .calendar-course-chip) { cursor: pointer; }
+body.is-batch-deleting #scheduleGrid .grid-cell { cursor: default; }
+body.is-batch-deleting :is(#scheduleGrid .course-card, #calendarOverview .calendar-course-chip) > .batch-check { position: absolute; z-index: 4; right: 4px; bottom: 4px; display: grid; width: 18px; height: 18px; place-items: center; border: 1.5px solid #8d7f72; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: #ffffff; font: 700 12px/1 sans-serif; pointer-events: none; }
+body.is-batch-deleting #calendarOverview .calendar-course-chip > .batch-check { top: 50%; bottom: auto; width: 16px; height: 16px; margin-top: -8px; font-size: 10px; }
+body.is-batch-deleting :is(#scheduleGrid .course-card, #calendarOverview .calendar-course-chip).is-batch-picked { outline: 2px solid #a3271d; outline-offset: -1px; opacity: 1; }
+body.is-batch-deleting :is(#scheduleGrid .course-card, #calendarOverview .calendar-course-chip).is-batch-picked > .batch-check { border-color: #a3271d; background: #a3271d; }
+.is-batch-picked > .batch-check::before { content: "√"; }
+.batch-delete-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.batch-delete-modes { display: grid; gap: 8px; margin: 14px 0; }
+.batch-delete-modes label { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid rgba(70, 40, 25, 0.18); border-radius: 10px; cursor: pointer; text-align: left; }
+.batch-delete-modes label:has(input:checked) { border-color: #a3271d; background: rgba(163, 39, 29, 0.06); }
+.batch-delete-modes input { width: 18px; height: 18px; flex: 0 0 auto; margin: 1px 0 0; accent-color: #a3271d; }
+.batch-delete-modes strong, .batch-delete-modes small { display: block; }
+.batch-delete-modes small { margin-top: 3px; color: #6f6258; font-size: 12px; line-height: 1.45; }
+.batch-delete-list { max-height: 190px; margin: 0; padding: 2px 12px; overflow: auto; border: 1px solid rgba(70, 40, 25, 0.12); border-radius: 10px; list-style: none; text-align: left; }
+.batch-delete-list li { padding: 8px 0; border-bottom: 1px solid rgba(70, 40, 25, 0.08); font-size: 13px; line-height: 1.5; }
+.batch-delete-list li:last-child { border-bottom: 0; }
+.batch-delete-list strong, .batch-delete-list span { display: block; overflow-wrap: anywhere; }
+.batch-delete-list span { color: #6f6258; font-variant-numeric: tabular-nums; }
+.confirm-dialog > p.batch-delete-warning { margin: 12px 0 0; color: #8a4b12; font-size: 13px; line-height: 1.5; }
+.batch-delete-dialog .confirm-actions { margin-top: 18px; }
+body.is-batch-deleting .status-message { margin-bottom: 64px; }
+@media (max-width: 640px) {
+  /* The dock is full on a phone: the button floats above its right end; the bar takes that place while choosing. */
+  .f-dock .batch-delete-button { position: absolute; right: 0; bottom: calc(100% + 8px); width: 46px; padding: 0; justify-content: center; border-color: rgba(110, 31, 23, 0.2); border-radius: 50%; background: #fffaf2; box-shadow: 0 6px 18px rgba(60, 35, 20, 0.2); }
+  .f-dock .batch-delete-button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.is-batch-deleting .f-dock .batch-delete-button { visibility: hidden; }
+  .batch-bar { right: 0; left: 0; gap: 6px; padding: 6px 6px 6px 12px; transform: none; }
+  .batch-count { min-width: 0; flex: 1 1 auto; font-size: 13px; }
+  .f-dock .batch-bar button { height: 44px; padding: 0 11px; }
+  body.is-batch-deleting #scheduleGrid .course-card > .batch-check { right: 2px; bottom: 2px; width: 16px; height: 16px; font-size: 10px; }
+}
+body.is-batch-deleting #calendarOverview .calendar-course-chip { padding-right: 24px; }
+@media (max-width: 640px) {
+  body.is-batch-deleting #calendarOverview .calendar-course-chip { padding-right: 2px; }
+  body.is-batch-deleting #calendarOverview .calendar-course-chip:not(.is-batch-picked) > .batch-check { display: none; }
+  body.is-batch-deleting #calendarOverview .calendar-course-chip > .batch-check { right: 1px; width: 13px; height: 13px; margin-top: -7px; font-size: 8px; }
+}

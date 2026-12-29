@@ -1040,7 +1040,7 @@ function applyCourseColor(element, color) {
   element.style.setProperty("--course-border", isWhite ? "#e6e6e3" : colorWithAlpha(effective, 0.42));
 }
 
-function showStatus(message, action = null) {
+function showStatus(message, action = null, duration = action ? 10000 : 3200) {
   statusMessage.textContent = message;
   statusMessage.classList.toggle("has-action", Boolean(action));
   if (action) {
@@ -1055,7 +1055,7 @@ function showStatus(message, action = null) {
   }
   statusMessage.classList.add("is-visible");
   window.clearTimeout(statusTimer);
-  statusTimer = window.setTimeout(() => statusMessage.classList.remove("is-visible", "has-action"), action ? 10000 : 3200);
+  statusTimer = window.setTimeout(() => statusMessage.classList.remove("is-visible", "has-action"), duration);
 }
 
 function settleCourseConflict(confirmed) {
@@ -4518,6 +4518,11 @@ function renderSchedule() {
   scheduleRenderPending = true;
   if (scheduleSection.hidden && currentUser) return;
   scheduleRenderPending = false;
+  drawSchedule();
+  window.CourseBatchDelete?.refresh();
+}
+
+function drawSchedule() {
   renderCourseEndDates();
   renderNextLesson();
   renderSidebar();

@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="preconnect" href="https://dpjyjzszqmgakwtdhmwq.supabase.co" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=20261229-2" />
+    <link rel="stylesheet" href="styles.css?v=20261229-3" />
     <link rel="stylesheet" href="assets/theme/theme.css?v=20261115-2" />
   </head>
   <body>
@@ -101,6 +101,10 @@
             <button type="button" data-schedule-view="month" aria-pressed="false">月</button>
             <button type="button" data-schedule-view="year" aria-pressed="false">年</button>
           </div>
+          <button class="secondary-button batch-delete-button" id="batchDeleteCourses" type="button" aria-pressed="false" title="批量删除课程" hidden>
+            <i data-lucide="list-checks"></i>
+            <span>批量删除</span>
+          </button>
           <button class="primary-button add-course-button" id="addCourse" type="button" hidden>
             <i data-lucide="plus"></i>
             <span>新建课程</span>
@@ -1159,6 +1163,21 @@
       <button class="secondary-button delete-series-cancel" id="cancelSeriesDelete" type="button" hidden>取消</button>
     </dialog>
 
+    <dialog class="confirm-dialog batch-delete-dialog" id="batchDeleteDialog" aria-labelledby="batchDeleteTitle">
+      <h3 id="batchDeleteTitle">批量删除课程</h3>
+      <p id="batchDeleteSummary"></p>
+      <div class="batch-delete-modes" role="radiogroup" aria-label="删除范围">
+        <label><input type="radio" name="batchDeleteMode" value="single" checked /><span><strong>只删除选中的课</strong><small id="batchSingleHint"></small></span></label>
+        <label><input type="radio" name="batchDeleteMode" value="future" /><span><strong>选中的课及以后所有同步课程</strong><small id="batchFutureHint"></small></span></label>
+      </div>
+      <ul class="batch-delete-list" id="batchDeleteList" aria-label="将要删除的课程" tabindex="0"></ul>
+      <p class="batch-delete-warning" id="batchDeleteWarning" hidden></p>
+      <div class="confirm-actions">
+        <button class="secondary-button" id="cancelBatchDelete" type="button">取消</button>
+        <button class="danger-button" id="confirmBatchDelete" type="button">删除</button>
+      </div>
+    </dialog>
+
     <dialog class="confirm-dialog" id="deleteStudentDialog">
       <div class="confirm-dialog-icon" aria-hidden="true"><i data-lucide="user-minus"></i></div>
       <h3>停用学生账号</h3>
@@ -1233,11 +1252,12 @@
 
     <script src="vendor/lucide-subset.js?v=20261112-1"></script>
     <script src="vendor/supabase-2.111.0.min.js"></script>
-    <script src="app.js?v=20261229-2"></script>
+    <script src="app.js?v=20261229-3"></script>
     <script src="assets/operations.js?v=20261229-1"></script>
     <script src="assets/export.js?v=20261127-2"></script>
     <script src="assets/attendance-export.js?v=20261229-1"></script>
     <script src="assets/admin-layout.js?v=20260910-2"></script>
-    <script src="assets/theme/layout.js?v=20261115-1"></script>
+    <script src="assets/theme/layout.js?v=20261229-3"></script>
+    <script src="assets/batch-delete.js?v=20261229-3"></script>
   </body>
 </html>
