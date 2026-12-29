@@ -189,7 +189,7 @@ window.CourseOperations = (() => {
     const bjDate=(t)=>new Date(t).toLocaleDateString("sv-SE",{timeZone:"Asia/Shanghai"});
     const ledgerInfo=async()=>{const rows=[];for(;;){const page=await query(supabaseClient.from("lesson_ledger").select("id,old_current,new_current,old_required,new_required,reason,created_at").eq("student_id",id).order("id",{ascending:true}).range(rows.length,rows.length+999));rows.push(...page);if(page.length<1000)break;}
       const first=rows[0],snapshot=first&&String(first.reason||"").includes("快照")?first:null;
-      return{initial:snapshot?{count:Number(snapshot.new_current)||0,date:bjDate(snapshot.created_at)}:null,
+      return{rows,initial:snapshot?{count:Number(snapshot.new_current)||0,date:bjDate(snapshot.created_at)}:null,
         // Renewals (续课 button) and hand edits of 已上/应上; attendance entries start with their date and are left out.
         renewals:rows.filter(r=>r!==snapshot&&!/^\d{4}-\d{2}-\d{2}/.test(String(r.reason||""))&&(Number(r.new_required)!==Number(r.old_required)||Number(r.new_current)!==Number(r.old_current)))
           .map(r=>({date:bjDate(r.created_at),oldCurrent:Number(r.old_current)||0,newCurrent:Number(r.new_current)||0,oldRequired:Number(r.old_required)||0,newRequired:Number(r.new_required)||0,reason:r.reason}))};};
@@ -211,7 +211,7 @@ window.CourseOperations = (() => {
         return{from:a,to:b,label:`${a} 至 ${b}`};});
       if(!range)return;
       const inRange=d=>d>=range.from&&d<=range.to;
-      const records=all.filter(r=>inRange(String(r.attendance_date).slice(0,10)));
+      const records=window.AttendanceExport.markUncounted(all,info.rows).filter(r=>inRange(String(r.attendance_date).slice(0,10)));
       showStatus("正在生成 PDF…");await window.AttendanceExport.pdf(who(),records,info.initial&&inRange(info.initial.date)?info.initial:null,info.renewals.filter(r=>inRange(r.date)),range);showStatus("PDF 已下载，可在浏览器的“下载”里找到");
     }));
     body.append(exportBar,count,records);

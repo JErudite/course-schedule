@@ -2,8 +2,8 @@
    and a printable page for "Save as PDF" (month calendars + detail). Read-only; uses records already
    returned by get_student_attendance_records. */
 window.AttendanceExport = (() => {
-  const LABEL = { present: "到课", makeup: "补课", leave: "请假" };
-  const SHORT = { present: "到", makeup: "补", leave: "假" };
+  const LABEL = { present: "到课", makeup: "补课", leave: "请假", uncounted: "不计次" };
+  const SHORT = { present: "到", makeup: "补", leave: "假", uncounted: "到" };
   const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
   const parse = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
   const pad = (n) => String(n).padStart(2, "0");
@@ -11,6 +11,21 @@ window.AttendanceExport = (() => {
   const nowText = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const esc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
   const safeName = (t) => String(t || "学生").replace(/[\\/:*?"<>|]/g, "_");
+
+  // Old per-day records from before the lesson ledger (12-29): when the ledger opened at 0 and never
+  // charged that date afterwards, the lesson is not part of 已上. It becomes "uncounted", so it stays
+  // on the calendar but out of 到课. A non-zero opening figure may already include it: left alone.
+  function markUncounted(records, ledger = []) {
+    const first = ledger[0];
+    if (!first || !String(first.reason || "").includes("快照") || Number(first.new_current) !== 0) return records;
+    return records.map((r) => {
+      if (!r.is_legacy || r.status !== "present") return r;
+      const day = String(r.attendance_date).slice(0, 10);
+      const charged = ledger.slice(1).filter((l) => String(l.reason || "").startsWith(day))
+        .reduce((sum, l) => sum + (Number(l.new_current) || 0) - (Number(l.old_current) || 0), 0);
+      return charged > 0 ? r : { ...r, status: "uncounted" };
+    });
+  }
 
   // initial: { count, date } — the lesson count already filled in when this system started (from the
   // lesson ledger's first snapshot), or null.
@@ -158,6 +173,7 @@ window.AttendanceExport = (() => {
 #attendancePdfSheet .is-present { background: #cdebd3; }
 #attendancePdfSheet .is-makeup { background: #cfe2f7; }
 #attendancePdfSheet .is-leave { background: #fad9c2; }
+#attendancePdfSheet .is-uncounted { background: #e4e1dc; color: #5b5047; }
 #attendancePdfSheet .is-renew { background: #f3e3b5; }
 #attendancePdfSheet h3 { margin: 8px 0 6px; font-size: 14px; }
 #attendancePdfSheet table { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
@@ -235,7 +251,7 @@ window.AttendanceExport = (() => {
         <div class="ap-stat"><b>${data.lessons.due} 次</b><small>应上</small></div>
         <div class="ap-stat"><b>${data.lessons.left} 次</b><small>剩余</small></div>
       </div>
-      <p class="ap-legend"><span><i class="is-present"></i>到课</span><span><i class="is-makeup"></i>补课</span><span><i class="is-leave"></i>请假</span><span><em>休</em>法定节假日</span><span><em class="ap-work">班</em>调休上班</span><span class="ap-note">补课和请假不扣次数</span></p>
+      <p class="ap-legend"><span><i class="is-present"></i>到课</span><span><i class="is-makeup"></i>补课</span><span><i class="is-leave"></i>请假</span>${data.rows.some((r) => r.status === "uncounted") ? `<span><i class="is-uncounted"></i>到课但不计次</span>` : ""}<span><em>休</em>法定节假日</span><span><em class="ap-work">班</em>调休上班</span><span class="ap-note">补课和请假不扣次数</span></p>
       <div class="ap-months">${months || "<p>这段时间没有打卡记录</p>"}</div>
       ${renewSection}
       <h3>打卡明细</h3>
@@ -273,12 +289,15 @@ window.AttendanceExport = (() => {
       const usableH = 297 - margin * 2;
       const pxPerMm = canvas.width / usableW;
       const pageH = Math.floor(usableH * pxPerMm);
+      // Stop at the last block: the margin under it must not become an empty page.
+      const last = Math.min(breaks[breaks.length - 1], canvas.height - 2);
+      const end = Math.min(last + scale, canvas.height);
       let start = 0;
       let first = true;
-      while (start < canvas.height - 2) {
+      while (start < last) {
         const limit = start + pageH;
-        let cut = limit >= canvas.height ? canvas.height : Math.max(...breaks.filter((b) => b > start + pageH * 0.3 && b <= limit), 0);
-        if (!cut || cut <= start) cut = Math.min(limit, canvas.height);
+        let cut = limit >= end ? end : Math.max(...breaks.filter((b) => b > start + pageH * 0.3 && b <= limit), 0);
+        if (!cut || cut <= start) cut = Math.min(limit, end);
         const slice = document.createElement("canvas");
         slice.width = canvas.width;
         slice.height = cut - start;
@@ -297,5 +316,5 @@ window.AttendanceExport = (() => {
     }
   }
 
-  return { excel, pdf, prepare };
+  return { excel, pdf, prepare, markUncounted };
 })();
