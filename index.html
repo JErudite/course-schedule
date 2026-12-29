@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="preconnect" href="https://dpjyjzszqmgakwtdhmwq.supabase.co" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=20261229-3" />
+    <link rel="stylesheet" href="styles.css?v=20261229-4" />
     <link rel="stylesheet" href="assets/theme/theme.css?v=20261115-2" />
   </head>
   <body>
@@ -1153,7 +1153,7 @@
         </button>
         <button class="danger-button delete-series-button" id="deleteOccurrenceFuture" type="button">
           <i data-lucide="calendar-minus-2"></i>
-          <span><strong>删除当天及后续</strong><small>此前已重复课程不受影响</small></span>
+          <span><strong>删除当天及后续</strong><small id="deleteOccurrenceFutureHint"></small></span>
         </button>
       </div>
       <div class="confirm-actions" id="deleteSingleActions">
@@ -1167,8 +1167,8 @@
       <h3 id="batchDeleteTitle">批量删除课程</h3>
       <p id="batchDeleteSummary"></p>
       <div class="batch-delete-modes" role="radiogroup" aria-label="删除范围">
-        <label><input type="radio" name="batchDeleteMode" value="single" checked /><span><strong>只删除选中的课</strong><small id="batchSingleHint"></small></span></label>
-        <label><input type="radio" name="batchDeleteMode" value="future" /><span><strong>选中的课及以后所有同步课程</strong><small id="batchFutureHint"></small></span></label>
+        <label><input type="radio" name="batchDeleteMode" value="single" checked /><span><strong>仅删除当天</strong><small id="batchSingleHint"></small></span></label>
+        <label><input type="radio" name="batchDeleteMode" value="future" /><span><strong>删除当天及后续</strong><small id="batchFutureHint"></small></span></label>
       </div>
       <ul class="batch-delete-list" id="batchDeleteList" aria-label="将要删除的课程" tabindex="0"></ul>
       <p class="batch-delete-warning" id="batchDeleteWarning" hidden></p>
@@ -1252,12 +1252,12 @@
 
     <script src="vendor/lucide-subset.js?v=20261112-1"></script>
     <script src="vendor/supabase-2.111.0.min.js"></script>
-    <script src="app.js?v=20261229-3"></script>
+    <script src="app.js?v=20261229-4"></script>
     <script src="assets/operations.js?v=20261229-1"></script>
     <script src="assets/export.js?v=20261127-2"></script>
     <script src="assets/attendance-export.js?v=20261229-1"></script>
     <script src="assets/admin-layout.js?v=20260910-2"></script>
     <script src="assets/theme/layout.js?v=20261229-3"></script>
-    <script src="assets/batch-delete.js?v=20261229-3"></script>
+    <script src="assets/batch-delete.js?v=20261229-4"></script>
   </body>
 </html>

@@ -42,9 +42,9 @@
         && course.studentIds.length > 0 && people(item) === people(course) && pattern(item) === pattern(course)));
   }
 
-  function planFuture() {
+  function planFuture(picks = [...chosen.values()]) {
     const parts = new Map(); // course row id -> { course, cutoff }
-    chosen.forEach(({ courseId, date }) => {
+    picks.forEach(({ courseId, date }) => {
       sameCourseParts(findCourse(courseId)).forEach((course) => {
         const known = parts.get(course.id);
         if (!known || date < known.cutoff) parts.set(course.id, { course, cutoff: date });
@@ -68,9 +68,9 @@
     return rows;
   }
 
-  function planSingle() {
+  function planSingle(picks = [...chosen.values()]) {
     const rows = new Map();
-    chosen.forEach(({ courseId, date }) => {
+    picks.forEach(({ courseId, date }) => {
       const row = rows.get(courseId) || { course: findCourse(courseId), dates: [], recorded: 0 };
       row.dates.push(date);
       if (isRecorded(row.course, date)) row.recorded += 1;
@@ -227,7 +227,33 @@
     warning.textContent = `其中 ${recorded} 节已经上过或打过卡：会从课表删掉，打卡记录和已上次数保留。`;
     const confirm = $("#confirmBatchDelete");
     confirm.disabled = busy;
-    confirm.textContent = busy ? "正在删除…" : isFuture && futureCount === Infinity ? "删除以后所有课" : `删除 ${isFuture ? futureCount : chosen.size} 节`;
+    confirm.textContent = busy ? "正在删除…" : isFuture && futureCount === Infinity ? "删除当天及后续" : `删除 ${isFuture ? futureCount : chosen.size} 节`;
+  }
+
+  // The one way to delete dates of a repeating course; also used by the course's own dialog in app.js.
+  async function send(rows, isFuture) {
+    const items = rows.map((row) => ({ course_id: row.course.id, version: row.course.version, dates: isFuture ? [row.first] : row.dates }));
+    let response;
+    try { response = await supabaseClient.rpc("delete_course_occurrences_batch", { p_items: items, p_mode: isFuture ? "future" : "single" }); }
+    catch (error) { response = { error }; }
+    if (!response.error) return { ids: response.data || [] };
+    const stale = String(response.error.message || "").toLowerCase().includes("stale course");
+    return { problem: stale ? "有课程刚被其他设备修改，一节都没删，请核对后重试"
+      : response.error.code ? "删除失败，一节都没删，请稍后重试" // the database answered: nothing was deleted
+      : "暂时无法确认删除结果，请核对课表后再操作" };
+  }
+
+  // For the dialog of a single course: what "删除当天及后续" would remove from this date on.
+  function describeFuture(courseId, date) {
+    const rows = planFuture([{ courseId, date }]);
+    const count = rows.reduce((total, row) => total + row.count, 0);
+    const last = rows.some((row) => row.last === null) ? null : rows.map((row) => row.last).sort().at(-1);
+    return { count, text: count === Infinity ? "以后全部删除（没有结束日期），此前的课不变" : `共 ${count} 节，到 ${last ? dayText(last) : ""} 为止，此前的课不变` };
+  }
+
+  function removeFrom(courseId, date, isFuture) {
+    const picks = [{ courseId, date }];
+    return send(isFuture ? planFuture(picks) : planSingle(picks), isFuture);
   }
 
   async function removeChosen() {
@@ -235,27 +261,20 @@
     const isFuture = mode() === "future";
     const rows = isFuture ? planFuture() : planSingle();
     if (rows.length > 200 || (!isFuture && chosen.size > 400)) { showStatus("一次选得太多，请分几次删除"); return; }
-    const items = rows.map((row) => ({ course_id: row.course.id, version: row.course.version, dates: isFuture ? [row.first] : row.dates }));
     const removed = isFuture ? rows.reduce((total, row) => total + row.count, 0) : chosen.size;
     busy = true;
     paintDialog();
-    let response;
-    try { response = await supabaseClient.rpc("delete_course_occurrences_batch", { p_items: items, p_mode: isFuture ? "future" : "single" }); }
-    catch (error) { response = { error }; }
+    const { ids, problem } = await send(rows, isFuture);
     busy = false;
-    if (response.error) {
-      const message = String(response.error.message || "").toLowerCase();
-      const rejected = Boolean(response.error.code); // the database answered: nothing was deleted
+    if (problem) {
       dialog().close();
       await loadSchedule({ quiet: true });
-      showStatus(message.includes("stale course") ? "有课程刚被其他设备修改，一节都没删，请核对后重试"
-        : rejected ? "删除失败，一节都没删，请稍后重试" : "暂时无法确认删除结果，请核对课表后再操作");
+      showStatus(problem);
       return;
     }
-    const ids = response.data || [];
     exit();
     await loadSchedule({ quiet: true });
-    showStatus(removed === Infinity ? "选中的课及以后的课已删除" : `已删除 ${removed} 节课`, { label: "撤销", run: () => undo(ids) }, undoMs);
+    showStatus(removed === Infinity ? "当天及后续课程已删除" : `已删除 ${removed} 节课`, { label: "撤销", run: () => undo(ids) }, undoMs);
   }
 
   async function undo(ids) {
@@ -291,6 +310,6 @@
   $("#cancelBatchDelete").addEventListener("click", () => { if (!busy) dialog().close(); });
   $("#confirmBatchDelete").addEventListener("click", removeChosen);
 
-  window.CourseBatchDelete = { refresh };
+  window.CourseBatchDelete = { refresh, describeFuture, removeFrom, undo, undoMs };
   refresh();
 })();

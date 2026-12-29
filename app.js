@@ -5621,17 +5621,22 @@ async function deleteSelectedCourse(mode = "all") {
   const course = schedule.find((item) => item.id === selectedCourseId);
   if (!course || !canEdit) return;
   setCourseDeleteButtonsDisabled(true);
-  const response = mode === "all"
-    ? await supabaseClient.rpc("delete_course", {
-      p_course_id: course.id,
-      p_expected_version: course.version,
-    })
-    : await supabaseClient.rpc("delete_course_occurrence", {
-      p_course_id: course.id,
-      p_occurrence_date: selectedOccurrenceDate || course.startDate,
-      p_mode: mode,
-      p_expected_version: course.version,
-    });
+  if (mode !== "all") {
+    // Same path as batch deletion, so "当天及后续" also covers the parts a course was split into.
+    const { ids, problem } = await window.CourseBatchDelete.removeFrom(course.id, selectedOccurrenceDate || course.startDate, mode === "future");
+    setCourseDeleteButtonsDisabled(false);
+    deleteDialog.close();
+    if (!problem) dialog.close();
+    await loadSchedule({ quiet: true });
+    if (problem) showStatus(problem);
+    else showStatus(mode === "future" ? "当天及后续课程已删除，此前课程保持不变" : "仅当天课程已删除，其他重复课程保持不变",
+      { label: "撤销", run: () => window.CourseBatchDelete.undo(ids) }, window.CourseBatchDelete.undoMs);
+    return;
+  }
+  const response = await supabaseClient.rpc("delete_course", {
+    p_course_id: course.id,
+    p_expected_version: course.version,
+  });
   setCourseDeleteButtonsDisabled(false);
   const { data: deleted, error } = response;
 
@@ -5652,9 +5657,7 @@ async function deleteSelectedCourse(mode = "all") {
   dialog.close();
   await loadSchedule({ quiet: true });
   const undo = window.CourseOperations ? { label: "撤销", run: () => window.CourseOperations.undoCourseDelete(course.id) } : null;
-  if (mode === "single") showStatus("仅当天课程已删除，其他重复课程保持不变", undo);
-  else if (mode === "future") showStatus("当天及后续课程已删除，此前课程保持不变", undo);
-  else showStatus("课程已删除", undo);
+  showStatus("课程已删除", undo);
 }
 
 function fetchScheduleRows() {
@@ -7488,7 +7491,10 @@ function bindEvents() {
   document.querySelector("#deleteCourse").addEventListener("click", () => {
     const course = schedule.find((item) => item.id === selectedCourseId);
     if (!course || !canEdit) return;
-    const isRepeating = course.repeatIntervalDays !== null;
+    const future = window.CourseBatchDelete.describeFuture(course.id, selectedOccurrenceDate || course.startDate);
+    // A single moved lesson is still part of its series: it has later lessons too.
+    const isRepeating = course.repeatIntervalDays !== null || future.count > 1;
+    document.querySelector("#deleteOccurrenceFutureHint").textContent = future.text;
     const deleteText = document.querySelector("#deleteDialogText");
     const deleteName = createElement("strong", "", course.name);
     deleteName.id = "deleteCourseName";
