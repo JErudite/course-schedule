@@ -7196,7 +7196,7 @@ body.can-edit .section-heading { display: none; }
 .f-dock .batch-bar .batch-remove:hover { background: #8a1f16; }
 .f-dock .batch-bar .batch-remove:disabled { border-color: rgba(70, 40, 25, 0.12); background: #ece3d5; color: #8d7f72; cursor: not-allowed; }
 body.is-batch-deleting :is(#scheduleGrid .course-card, .calendar-course-chip) { cursor: pointer; }
-body.is-batch-deleting #scheduleGrid .grid-cell { cursor: default; }
+body.is-batch-deleting #scheduleGrid .grid-cell { cursor: crosshair; }
 body.is-batch-deleting :is(#scheduleGrid .course-card, #calendarOverview .calendar-course-chip) > .batch-check { position: absolute; z-index: 4; right: 4px; bottom: 4px; display: grid; width: 18px; height: 18px; place-items: center; border: 1.5px solid #8d7f72; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: #ffffff; font: 700 12px/1 sans-serif; pointer-events: none; }
 body.is-batch-deleting #calendarOverview .calendar-course-chip > .batch-check { top: 50%; bottom: auto; width: 16px; height: 16px; margin-top: -8px; font-size: 10px; }
 body.is-batch-deleting :is(#scheduleGrid .course-card, #calendarOverview .calendar-course-chip).is-batch-picked { outline: 2px solid #a3271d; outline-offset: -1px; opacity: 1; }
@@ -7233,3 +7233,8 @@ body.is-batch-deleting #calendarOverview .calendar-course-chip { padding-right: 
   body.is-batch-deleting #calendarOverview .calendar-course-chip:not(.is-batch-picked) > .batch-check { display: none; }
   body.is-batch-deleting #calendarOverview .calendar-course-chip > .batch-check { right: 1px; width: 13px; height: 13px; margin-top: -7px; font-size: 8px; }
 }
+/* Drag a box over lessons while batch deleting */
+body.is-batch-deleting :is(#scheduleGrid, #calendarOverview) { cursor: crosshair; }
+body.is-batch-deleting :is(#scheduleGrid, #calendarOverview), body.is-batch-deleting :is(#scheduleGrid, #calendarOverview) * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: pan-x pan-y pinch-zoom !important; }
+.batch-sweep { position: fixed; z-index: 39; border: 1.5px solid #a3271d; border-radius: 4px; background: rgba(163, 39, 29, 0.12); pointer-events: none; }
+.batch-sweep.is-removing { border-color: #6f6258; border-style: dashed; background: rgba(111, 98, 88, 0.14); }

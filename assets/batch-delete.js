@@ -10,12 +10,14 @@
   let active = false;
   let busy = false;
   let bar = null;
+  const coarse = window.matchMedia("(pointer: coarse)");
 
   const keyOf = (courseId, date) => `${courseId}|${date}`;
   const cardKey = (card) => keyOf(card.dataset.courseId, card.dataset.occurrenceDate);
   const findCourse = (id) => schedule.find((course) => course.id === id);
   const viewAllowed = () => canEdit && (scheduleView === "week" || scheduleView === "month");
-  const cards = () => [...document.querySelectorAll(cardSelector)];
+  // Only the view on screen: the other one keeps its old lessons in the page while hidden.
+  const cards = () => [...document.querySelectorAll(cardSelector)].filter((card) => Boolean(card.closest("#scheduleGrid")) === (scheduleView === "week"));
   const dayText = (iso) => { const date = parseISODate(iso); return `${date.getFullYear() === getScheduleToday().getFullYear() ? "" : `${date.getFullYear()}年`}${formatMonthDay(date)}`; };
   const weekdayText = (iso) => days[(parseISODate(iso).getDay() + 6) % 7];
 
@@ -139,7 +141,7 @@
     const all = selectable();
     const upcoming = all.filter((card) => !hasEnded(findCourse(card.dataset.courseId), card.dataset.occurrenceDate));
     const allPicked = all.some((card) => chosen.has(cardKey(card))) && upcoming.every((card) => chosen.has(cardKey(card)));
-    bar.querySelector(".batch-count").textContent = chosen.size ? `已选 ${chosen.size} 节` : "点课程来选";
+    bar.querySelector(".batch-count").textContent = chosen.size ? `已选 ${chosen.size} 节` : coarse.matches ? "长按可框选" : "点选或拖动框选";
     bar.querySelector(".batch-all").textContent = `${allPicked ? "取消" : "全选"}${scheduleView === "week" ? "本周" : "本月"}`;
     bar.querySelector(".batch-remove").disabled = !chosen.size;
   }
@@ -158,6 +160,7 @@
 
   function exit() {
     if (!active) return;
+    endSweep();
     active = false;
     chosen.clear();
     bar.hidden = true;
@@ -167,15 +170,109 @@
     paint();
   }
 
+  // ---------- Drag a box over lessons ----------
+  // Mouse: press and drag. Finger or pen: hold still for a moment first, because a plain swipe has to keep scrolling.
+  // Starting on a chosen lesson takes the covered lessons out again instead of adding them.
+  const holdMs = 280;
+  let sweep = null;
+  let sweptAt = -Infinity; // the click a drag itself ends with must not tick anything
+
+  function pressTimetable(event) {
+    if (!event.isPrimary) { cancelSweep(); return; } // a second finger: pinch
+    if (event.button !== 0 || sweep) return;
+    const surface = event.target.closest("#scheduleGrid, #calendarOverview");
+    const box = surface.getBoundingClientRect();
+    const card = event.target.closest(cardSelector);
+    sweep = { surface, id: event.pointerId, started: false, mouse: event.pointerType === "mouse",
+      // Kept relative to the timetable, so the corner stays on its lesson while the page scrolls.
+      startX: event.clientX - box.left, startY: event.clientY - box.top, x: event.clientX, y: event.clientY, downX: event.clientX, downY: event.clientY,
+      removing: Boolean(card && chosen.has(cardKey(card))), base: new Map(chosen), frame: 0, element: null, timer: 0 };
+    if (!sweep.mouse) sweep.timer = setTimeout(startSweep, holdMs);
+  }
+
+  function startSweep() {
+    sweep.started = true;
+    try { sweep.surface.setPointerCapture(sweep.id); } catch { /* the pointer is already gone */ }
+    if (!sweep.mouse) navigator.vibrate?.(12);
+    sweep.element = createElement("div", `batch-sweep${sweep.removing ? " is-removing" : ""}`);
+    sweep.element.setAttribute("aria-hidden", "true");
+    document.body.append(sweep.element);
+    sweep.frame = requestAnimationFrame(followSweep);
+    drawSweep();
+  }
+
+  function moveSweep(event) {
+    if (!sweep || event.pointerId !== sweep.id) return;
+    sweep.x = event.clientX;
+    sweep.y = event.clientY;
+    if (sweep.started) { event.stopPropagation(); return; } // drawn once per frame
+    const distance = Math.hypot(sweep.x - sweep.downX, sweep.y - sweep.downY);
+    if (sweep.mouse) { if (distance > 5) startSweep(); }
+    else if (distance > 9) endSweep(); // a swipe: let the page scroll
+  }
+
+  function followSweep() {
+    if (!sweep?.started) return;
+    // Near an edge the timetable keeps moving, so one drag can cover more than one screen.
+    const speed = (position, low, high) => (position < low ? Math.max(-16, (position - low) / 4) : position > high ? Math.min(16, (position - high) / 4) : 0);
+    const down = speed(sweep.y, 100, window.innerHeight - 130);
+    if (down) window.scrollBy({ top: down, behavior: "instant" });
+    const scroller = sweep.surface.id === "scheduleGrid" ? $("#scheduleScroll") : sweep.surface;
+    if (scroller.scrollWidth > scroller.clientWidth) {
+      const box = scroller.getBoundingClientRect();
+      const across = speed(sweep.x, Math.max(0, box.left) + 28, Math.min(window.innerWidth, box.right) - 28);
+      if (across) scroller.scrollBy({ left: across, behavior: "instant" });
+    }
+    drawSweep();
+    sweep.frame = requestAnimationFrame(followSweep);
+  }
+
+  function drawSweep() {
+    const box = sweep.surface.getBoundingClientRect();
+    const fromX = box.left + sweep.startX;
+    const fromY = box.top + sweep.startY;
+    const area = { left: Math.min(fromX, sweep.x), right: Math.max(fromX, sweep.x), top: Math.min(fromY, sweep.y), bottom: Math.max(fromY, sweep.y) };
+    Object.assign(sweep.element.style, { left: `${area.left}px`, top: `${area.top}px`, width: `${area.right - area.left}px`, height: `${area.bottom - area.top}px` });
+    const before = [...chosen.keys()].join();
+    chosen.clear();
+    sweep.base.forEach((value, key) => chosen.set(key, value));
+    cards().forEach((card) => {
+      const rect = card.getBoundingClientRect();
+      if (rect.left >= area.right || rect.right <= area.left || rect.top >= area.bottom || rect.bottom <= area.top) return;
+      if (sweep.removing) chosen.delete(cardKey(card));
+      else chosen.set(cardKey(card), { courseId: card.dataset.courseId, date: card.dataset.occurrenceDate });
+    });
+    if ([...chosen.keys()].join() !== before) paint();
+  }
+
+  function endSweep() {
+    if (!sweep) return;
+    clearTimeout(sweep.timer);
+    cancelAnimationFrame(sweep.frame);
+    if (sweep.started) sweptAt = performance.now();
+    sweep.element?.remove();
+    sweep = null;
+  }
+
+  function cancelSweep() {
+    if (!sweep) return;
+    if (sweep.started) {
+      chosen.clear();
+      sweep.base.forEach((value, key) => chosen.set(key, value));
+    }
+    endSweep();
+    paint();
+  }
+
   // Called by app.js after every redraw: other devices may have changed or removed a chosen lesson meanwhile.
   function refresh() {
     button.hidden = !viewAllowed();
     if (!active) return;
     if (!viewAllowed()) { exit(); return; }
-    chosen.forEach(({ courseId, date }, key) => {
+    [chosen, ...(sweep ? [sweep.base] : [])].forEach((list) => list.forEach(({ courseId, date }, key) => {
       const course = findCourse(courseId);
-      if (!course || !courseOccursOnDate(course, parseISODate(date))) chosen.delete(key);
-    });
+      if (!course || !courseOccursOnDate(course, parseISODate(date))) list.delete(key);
+    }));
     paint();
     if (dialog()?.open && !busy) { if (chosen.size) paintDialog(); else dialog().close(); }
   }
@@ -292,8 +389,26 @@
   button.addEventListener("click", () => (active ? exit() : enter()));
   // While choosing, a press on the timetable only ticks lessons: no dragging, no new course, no course dialog.
   const onTimetable = (target) => target instanceof Element && target.closest("#scheduleGrid, #calendarOverview");
-  window.addEventListener("pointerdown", (event) => { if (active && onTimetable(event.target)) event.stopPropagation(); }, true);
+  window.addEventListener("pointerdown", (event) => {
+    if (!active) return;
+    sweptAt = -Infinity; // a new press: its click counts
+    if (!onTimetable(event.target)) { cancelSweep(); return; }
+    event.stopPropagation();
+    pressTimetable(event);
+  }, true);
+  window.addEventListener("pointermove", moveSweep, true);
+  window.addEventListener("pointerup", (event) => {
+    if (!sweep || event.pointerId !== sweep.id) return;
+    if (sweep.started) { sweep.x = event.clientX; sweep.y = event.clientY; drawSweep(); }
+    endSweep();
+  }, true);
+  window.addEventListener("pointercancel", (event) => { if (event.pointerId === sweep?.id) endSweep(); }, true);
+  window.addEventListener("touchmove", (event) => { if (sweep?.started && event.cancelable) event.preventDefault(); }, { capture: true, passive: false });
+  window.addEventListener("contextmenu", (event) => { if (active && !(sweep?.mouse) && sweep) event.preventDefault(); }, true);
+  window.addEventListener("dragstart", (event) => { if (active && onTimetable(event.target)) event.preventDefault(); }, true);
+  window.addEventListener("blur", endSweep);
   window.addEventListener("click", (event) => {
+    if (performance.now() - sweptAt < 120) { event.preventDefault(); event.stopPropagation(); return; }
     if (!active || !onTimetable(event.target) || event.target.closest(".month-day-number")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -302,7 +417,7 @@
   }, true);
   window.addEventListener("keydown", (event) => {
     if (!active) return;
-    if (event.key === "Escape" && !document.querySelector("dialog[open]")) { exit(); return; }
+    if (event.key === "Escape" && !document.querySelector("dialog[open]")) { if (sweep?.started) cancelSweep(); else exit(); return; }
     if (onTimetable(event.target) && !["Tab", "Enter", " "].includes(event.key)) event.stopPropagation();
   }, true);
   dialog().addEventListener("change", paintDialog);
