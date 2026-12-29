@@ -142,6 +142,12 @@ const statutoryHolidaySchedules = {
     { name: "国庆节", start: "2030-10-01", end: "2030-10-03" },
   ],
 };
+// Shenzhen school breaks, shown next to the public holidays (labels only: lessons are never moved or cancelled).
+// 《深圳市2026-2027学年普通中小学校校历》 https://szeb.sz.gov.cn/home/xxgk/zdlyxxgkzl/ywjy/content/post_12783898.html
+// It gives the first day for each stage and the day school reopens; add the next school year when it is published (May).
+const schoolBreaks = [
+  { name: "寒假", primaryStart: "2027-01-23", seniorStart: "2027-01-30", reopen: "2027-02-22" },
+];
 const scheduleViews = new Set(["week", "month", "year"]);
 const pageFontSizeMinimum = 80;
 const pageFontSizeMaximum = 130;
@@ -409,6 +415,25 @@ function getOfficialDayInfo(date) {
   }
   const holiday = scheduleForYear.holidays.find((item) => isoDate >= item.start && isoDate <= item.end);
   return holiday ? { type: "holiday", name: holiday.name, label: "休" } : null;
+}
+
+function getSchoolBreakInfo(date) {
+  const isoDate = toISODate(date);
+  const item = schoolBreaks.find((entry) => isoDate >= entry.primaryStart && isoDate <= entry.reopen);
+  if (!item) return null;
+  if (isoDate === item.reopen) return { type: "reopen", label: "开学", title: "深圳中小学开学" };
+  const everyone = isoDate >= item.seniorStart;
+  const title = everyone ? `深圳中小学${item.name}` : `深圳小学、初中${item.name}（高中未放）`;
+  if (isoDate === item.primaryStart) return { type: "break", label: `小初${item.name}开始`, title };
+  if (isoDate === item.seniorStart) return { type: "break", label: `高中${item.name}开始`, title };
+  if (toISODate(addDays(date, 1)) === item.reopen) return { type: "break", label: `${item.name}最后一天`, title };
+  return { type: "break", label: everyone ? item.name : `小初${item.name}`, title };
+}
+
+function createSchoolBreakTag(info) {
+  const tag = createElement("span", `school-break-tag is-${info.type}`, info.label);
+  tag.title = info.title;
+  return tag;
 }
 
 function getMonthCalendarStart(date) {
@@ -4212,6 +4237,11 @@ function renderWeekSchedule() {
       header.classList.add(`is-${holidayInfo.type}`);
       header.append(createHolidayBadge(holidayInfo, { includeName: true }));
     }
+    const breakInfo = getSchoolBreakInfo(date);
+    if (breakInfo) {
+      header.classList.add(`has-school-${breakInfo.type}`);
+      header.append(createSchoolBreakTag(breakInfo));
+    }
     grid.append(header);
   });
 
@@ -4368,6 +4398,11 @@ function renderMonthSchedule() {
     heading.append(dateButton);
     if (holidayInfo) heading.append(createHolidayBadge(holidayInfo, { includeName: true }));
     cell.append(heading);
+    const breakInfo = getSchoolBreakInfo(date);
+    if (breakInfo) {
+      cell.classList.add(`has-school-${breakInfo.type}`);
+      cell.append(createSchoolBreakTag(breakInfo));
+    }
 
     const courseList = createElement("div", "month-course-list");
     // Every lesson of the day is listed (the row grows), so each one can be opened or dragged (user 11-12).
@@ -4441,7 +4476,9 @@ function renderYearSchedule() {
       if (sameDay(date, scheduleToday)) dayCell.classList.add("is-today");
       if (courseCount) dayCell.classList.add("has-course");
       if (holidayInfo) dayCell.classList.add(`is-${holidayInfo.type}`);
-      dayCell.title = [formatFullDate(date), holidayInfo?.name, courseCount ? `${courseCount} 节课` : ""].filter(Boolean).join(" · ");
+      const breakInfo = getSchoolBreakInfo(date);
+      if (breakInfo) dayCell.classList.add(`has-school-${breakInfo.type}`);
+      dayCell.title = [formatFullDate(date), holidayInfo?.name, breakInfo?.title, courseCount ? `${courseCount} 节课` : ""].filter(Boolean).join(" · ");
       dayCell.setAttribute("aria-label", dayCell.title);
       dayCell.append(createElement("b", "", String(date.getDate())));
       if (holidayInfo) dayCell.append(createHolidayBadge(holidayInfo));
@@ -4772,7 +4809,13 @@ function renderStudentAgenda(occurrences) {
     const head = createElement("div", "agenda-date");
     head.append(createElement("span", "", isToday ? "今天" : label), createElement("strong", "", String(date.getDate())));
     const list = createElement("div", "agenda-items");
-    if (info) list.append(createHolidayBadge(info, { includeName: true }));
+    const breakInfo = getSchoolBreakInfo(date);
+    if (info || breakInfo) {
+      const marks = createElement("div", "agenda-marks");
+      if (info) marks.append(createHolidayBadge(info, { includeName: true }));
+      if (breakInfo) marks.append(createSchoolBreakTag(breakInfo));
+      list.append(marks);
+    }
     if (!courses.length) list.append(createElement("span", "agenda-empty", "没有课"));
     courses.forEach((course) => {
       const item = createElement("button", "agenda-item");
