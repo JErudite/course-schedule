@@ -3698,14 +3698,16 @@ function createCalendarCourseButton(course, date) {
   return button;
 }
 
-// Month view: drag a lesson onto another day of the same month (same time of day). Repeating lessons ask whether to
-// move only this lesson or this and the following ones, like dragging in the week view.
+// Month view: drag a lesson onto any other day on show, the greyed days of the months either side included (same time
+// of day). Repeating lessons ask whether to move only this lesson or this and the following ones, like the week view.
+const maxRepeatDayShift = 30; // change_course_occurrences refuses more
 function enableMonthChipDrag(chip, course, date) {
   let state = null;
   let swallowClick = false;
   const clearTarget = () => calendarOverview.querySelectorAll(".month-day.is-drop-target").forEach((cell) => cell.classList.remove("is-drop-target"));
-  // Drop targets: days of the month on show (not the greyed days of the months either side).
-  const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest(".month-day[data-date]:not(.is-outside-month)") || null;
+  const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest(".month-day[data-date]") || null;
+  const shiftTo = (isoDate) => Math.round((parseISODate(isoDate) - date) / 86400000);
+  const tooFar = (isoDate) => course.repeatIntervalDays !== null && Math.abs(shiftTo(isoDate)) > maxRepeatDayShift;
   const end = () => {
     state?.ghost?.remove();
     chip.classList.remove("is-dragging");
@@ -3717,7 +3719,6 @@ function enableMonthChipDrag(chip, course, date) {
 
   chip.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !allowsTimelineGesture(event) || chip.classList.contains("is-saving")) return;
-    if (date.getMonth() !== selectedCalendarDate.getMonth()) return; // only lessons of the month on show
     state = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, isTouch: event.pointerType !== "mouse", moved: false, ghost: null, target: null };
     chip.setPointerCapture(event.pointerId);
   });
@@ -3748,7 +3749,7 @@ function enableMonthChipDrag(chip, course, date) {
     if (cell !== state.target) {
       clearTarget();
       state.target = cell;
-      if (cell && cell.dataset.date !== toISODate(date)) cell.classList.add("is-drop-target");
+      if (cell && cell.dataset.date !== toISODate(date) && !tooFar(cell.dataset.date)) cell.classList.add("is-drop-target");
     }
   });
 
@@ -3762,7 +3763,8 @@ function enableMonthChipDrag(chip, course, date) {
     if (!moved) return;
     swallowClick = true;
     if (!target || target === toISODate(date)) return;
-    const dayShift = Math.round((parseISODate(target) - date) / 86400000);
+    if (tooFar(target)) { showStatus(`重复课程一次最多移动 ${maxRepeatDayShift} 天，请分两次拖动`); return; }
+    const dayShift = shiftTo(target);
     // Show it on the new day straight away, in time order; the reload after saving redraws the month
     // (and a cancelled or failed move puts it back).
     const list = targetCell.querySelector(".month-course-list");
